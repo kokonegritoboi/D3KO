@@ -1,0 +1,305 @@
+'use client';
+
+import { Suspense, useState } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
+import { createClient } from '@/lib/supabase/client';
+import { DekoNav } from '@/components/DekoNav';
+import { KeyRound, ShieldCheck } from 'lucide-react';
+
+type Mode = 'login' | 'signup' | 'forgot';
+
+function LoginForm() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const nextPath = searchParams.get('next') || '';
+  const staffToken = searchParams.get('staff_token') || '';
+  const urlError = searchParams.get('error');
+
+  const supabase = createClient();
+
+  const [mode, setMode] = useState<Mode>('login');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [nombre, setNombre] = useState('');
+  const [instagram, setInstagram] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(urlError);
+
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+
+  async function handleGoogleLogin() {
+    setLoading(true);
+    setError(null);
+    const params = new URLSearchParams();
+    if (nextPath) params.set('next', nextPath);
+    if (staffToken) params.set('staff_token', staffToken);
+
+    const redirectTo = `${origin}/auth/callback${
+      params.toString() ? `?${params.toString()}` : ''
+    }`;
+
+    const { error: oauthError } = await supabase.auth.signInWithOAuth({
+      provider: 'google',
+      options: { redirectTo },
+    });
+
+    if (oauthError) {
+      setError(oauthError.message);
+      setLoading(false);
+    }
+  }
+
+  async function redirectByRole() {
+    if (nextPath && nextPath.startsWith('/')) {
+      router.push(nextPath);
+      router.refresh();
+      return;
+    }
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (user) {
+      const [{ data: miembro }, { data: staffRows }] = await Promise.all([
+        supabase
+          .from('miembros')
+          .select('es_super_admin')
+          .eq('auth_user_id', user.id)
+          .maybeSingle(),
+        supabase
+          .from('staff')
+          .select('id')
+          .eq('auth_user_id', user.id)
+          .eq('activo', true)
+          .limit(1),
+      ]);
+
+      if (miembro?.es_super_admin) {
+        router.push('/admin');
+        router.refresh();
+        return;
+      }
+      if (staffRows && staffRows.length > 0) {
+        router.push('/panel');
+        router.refresh();
+        return;
+      }
+    }
+    router.push('/boleto');
+    router.refresh();
+  }
+
+  async function handleEmailSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    setMessage(null);
+
+    try {
+      if (mode === 'forgot') {
+        const { error: resetErr } = await supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: `${origin}/auth/callback?flow=recovery&next=/auth/reset-password`,
+        });
+        if (resetErr) throw resetErr;
+        setMessage('Te enviamos un enlace a tu correo para restablecer tu contraseña.');
+        return;
+      }
+
+      if (mode === 'signup') {
+        const { data, error: signUpErr } = await supabase.auth.signUp({
+          email,
+          password,
+          options: {
+            emailRedirectTo: `${origin}/auth/callback${
+              staffToken ? `?staff_token=${encodeURIComponent(staffToken)}` : ''
+            }`,
+            data: { nombre, instagram },
+          },
+        });
+        if (signUpErr) throw signUpErr;
+
+        if (data.session) {
+          await fetch('/api/auth/log-session', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ metodo: staffToken ? 'staff_token' : 'email_password' }),
+          });
+
+          if (staffToken) {
+            const { error: rpcErr } = await supabase.rpc('canjear_staff_link', {
+              p_token: staffToken,
+              p_nombre: nombre || null,
+            });
+            if (rpcErr) throw rpcErr;
+            router.push('/panel');
+            router.refresh();
+            return;
+          }
+
+          await redirectByRole();
+          return;
+        }
+
+        setMessage('Cuenta creada. Revisa tu correo para confirmar tu acceso.');
+        return;
+      }
+
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (signInErr) throw signInErr;
+
+      await fetch('/api/auth/log-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ metodo: staffToken ? 'staff_token' : 'email_password' }),
+      });
+
+      if (staffToken) {
+        const { error: rpcErr } = await supabase.rpc('canjear_staff_link', {
+          p_token: staffToken,
+        });
+        if (rpcErr) throw rpcErr;
+        router.push('/panel');
+        router.refresh();
+        return;
+      }
+
+      await redirectByRole();
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Error al iniciar sesión');
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="mx-auto max-w-md px-4 py-12">
+      <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-6 space-y-5">
+        <header className="space-y-1">
+          <div className="flex items-center gap-2 text-[#6ABD45]">
+            {staffToken ? <ShieldCheck className="h-4 w-4" /> : <KeyRound className="h-4 w-4" />}
+            <span className="text-[10px] font-bold tracking-[0.2em]">D3KO // ACCESO</span>
+          </div>
+          <h1 className="disp text-2xl">
+            {mode === 'login' && 'INICIAR SESIÓN'}
+            {mode === 'signup' && 'CREAR PERFIL'}
+            {mode === 'forgot' && 'RECUPERAR CLAVE'}
+          </h1>
+          {staffToken && (
+            <p className="text-xs text-[#C9F72D]">
+              Enlace privado de Staff detectado. Inicia sesión o regístrate para activar tu rol.
+            </p>
+          )}
+        </header>
+
+        {mode !== 'forgot' && (
+          <button
+            type="button"
+            onClick={handleGoogleLogin}
+            disabled={loading}
+            className="w-full rounded-xl bg-[#EBF1FF] py-2.5 text-xs font-bold uppercase tracking-wider text-black transition hover:opacity-90 disabled:opacity-50"
+          >
+            Continuar con Google
+          </button>
+        )}
+
+        <div className="flex items-center gap-3 text-[11px] text-[#EBF1FF]/40">
+          <span className="h-px flex-1 bg-white/15" />
+          <span>o con correo</span>
+          <span className="h-px flex-1 bg-white/15" />
+        </div>
+
+        <form onSubmit={handleEmailSubmit} className="space-y-3">
+          {mode === 'signup' && (
+            <>
+              <input
+                type="text"
+                required
+                value={nombre}
+                onChange={(e) => setNombre(e.target.value)}
+                placeholder="Tu nombre"
+                className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 text-xs outline-none focus:border-[#6ABD45]"
+              />
+              <input
+                type="text"
+                value={instagram}
+                onChange={(e) => setInstagram(e.target.value)}
+                placeholder="Instagram (opcional, ej. @tuuser)"
+                className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 text-xs outline-none focus:border-[#6ABD45]"
+              />
+            </>
+          )}
+
+          <input
+            type="email"
+            required
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="Correo electrónico"
+            className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 text-xs outline-none focus:border-[#6ABD45]"
+          />
+
+          {mode !== 'forgot' && (
+            <input
+              type="password"
+              required
+              minLength={6}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Contraseña (mín. 6 caracteres)"
+              className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 text-xs outline-none focus:border-[#6ABD45]"
+            />
+          )}
+
+          {error && <p className="text-xs text-[#BD9945]">{error}</p>}
+          {message && <p className="text-xs text-[#6ABD45]">{message}</p>}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full rounded-xl bg-[#6ABD45] py-2.5 text-xs font-bold uppercase tracking-wider text-black transition hover:opacity-90 disabled:opacity-50"
+          >
+            {loading
+              ? 'Procesando...'
+              : mode === 'login'
+              ? 'Entrar'
+              : mode === 'signup'
+              ? 'Crear cuenta'
+              : 'Enviar enlace de recuperación'}
+          </button>
+        </form>
+
+        <footer className="flex flex-wrap justify-between gap-2 border-t border-white/10 pt-3 text-[11px] text-[#EBF1FF]/60">
+          {mode === 'login' ? (
+            <>
+              <button type="button" onClick={() => setMode('signup')} className="underline">
+                Crear cuenta
+              </button>
+              <button type="button" onClick={() => setMode('forgot')} className="underline">
+                ¿Olvidaste tu contraseña?
+              </button>
+            </>
+          ) : (
+            <button type="button" onClick={() => setMode('login')} className="underline">
+              Volver a iniciar sesión
+            </button>
+          )}
+        </footer>
+      </section>
+    </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <div className="min-h-screen bg-black text-[#EBF1FF]">
+      <DekoNav />
+      <Suspense fallback={<div className="p-12 text-center text-xs text-[#EBF1FF]/50">Cargando acceso...</div>}>
+        <LoginForm />
+      </Suspense>
+    </div>
+  );
+}
