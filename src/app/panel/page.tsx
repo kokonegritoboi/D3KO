@@ -18,9 +18,9 @@ type Tab = 'PUERTA' | 'BARRA' | 'MESEROS' | 'CAJA' | 'EKO';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'PUERTA', label: 'Puerta' },
-  { id: 'BARRA', label: 'Barra & Recetas' },
+  { id: 'BARRA', label: 'Barra y Recetas' },
   { id: 'MESEROS', label: 'Meseros' },
-  { id: 'CAJA', label: 'Caja & Reparto' },
+  { id: 'CAJA', label: 'Caja y Reparto' },
   { id: 'EKO', label: 'EKO / DJ' },
 ];
 
@@ -74,24 +74,27 @@ export default function PanelPage() {
             <h1 className="disp text-2xl">{EVENTO_ACTUAL.nombre}</h1>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {TABS.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setTab(t.id)}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-bold tracking-wider ${
-                  tab === t.id
-                    ? 'bg-[#6ABD45] text-black'
-                    : 'border border-white/15 text-[#EBF1FF]/70 hover:text-white'
-                }`}
-              >
-                {t.id === 'PUERTA' && <QrCode className="h-3.5 w-3.5" />}
-                {t.id === 'BARRA' && <GlassWater className="h-3.5 w-3.5" />}
-                {t.id === 'MESEROS' && <ClipboardList className="h-3.5 w-3.5" />}
-                {t.id === 'CAJA' && <Wallet className="h-3.5 w-3.5" />}
-                {t.id === 'EKO' && <Headphones className="h-3.5 w-3.5" />}
-                {t.label}
-              </button>
-            ))}
+            {TABS.map((t) => {
+              const active = tab === t.id;
+              return (
+                <button
+                  key={t.id}
+                  onClick={() => setTab(t.id)}
+                  className={
+                    active
+                      ? 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-bold tracking-wider bg-[#6ABD45] text-black'
+                      : 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-bold tracking-wider border border-white/15 text-[#EBF1FF]/70 hover:text-white'
+                  }
+                >
+                  {t.id === 'PUERTA' && <QrCode className="h-3.5 w-3.5" />}
+                  {t.id === 'BARRA' && <GlassWater className="h-3.5 w-3.5" />}
+                  {t.id === 'MESEROS' && <ClipboardList className="h-3.5 w-3.5" />}
+                  {t.id === 'CAJA' && <Wallet className="h-3.5 w-3.5" />}
+                  {t.id === 'EKO' && <Headphones className="h-3.5 w-3.5" />}
+                  <span>{t.label}</span>
+                </button>
+              );
+            })}
           </div>
         </div>
 
@@ -120,8 +123,7 @@ export default function PanelPage() {
                       {b.miembro.nombre} <span className="text-[#6ABD45]">({b.miembro.rol})</span>
                     </p>
                     <p className="text-[11px] text-[#EBF1FF]/60">
-                      {b.miembro.instagram} · {b.folio} · Invitado por:{' '}
-                      {b.miembro.invitadoPor ?? 'Fundador'}
+                      {b.miembro.instagram} · {b.folio} · Invitado por: {b.miembro.invitadoPor ?? 'Fundador'}
                     </p>
                   </div>
                   <div className="flex items-center gap-2">
@@ -138,7 +140,7 @@ export default function PanelPage() {
                     <button
                       onClick={() => toggleAcceso(b.id, 'SALIO')}
                       disabled={b.estadoAcceso !== 'DENTRO'}
-                      className="rounded-lg bg-[#6ABD45] px-3 py-1.5 text-[11px] font-bold text-black disabled:opacity-30"
+                      className="rounded-lg border border-white/25 px-3 py-1.5 text-[11px] font-bold disabled:opacity-30"
                     >
                       Salida
                     </button>
@@ -147,7 +149,7 @@ export default function PanelPage() {
               ))}
             </div>
           </section>
-        )
+        )}
 
         {tab === 'BARRA' && (
           <div className="grid gap-6 lg:grid-cols-2">
@@ -158,11 +160,11 @@ export default function PanelPage() {
                   <button
                     key={prod.id}
                     onClick={() => setProductoReceta(prod)}
-                    className={`flex items-center justify-between rounded-xl border p-3 text-left text-xs transition ${
+                    className={
                       productoReceta?.id === prod.id
-                        ? 'border-[#6ABD45] bg-[#6ABD45]/10'
-                        : 'border-white/10 bg-black/50 hover:border-white/30'
-                    }`}
+                        ? 'flex items-center justify-between rounded-xl border p-3 text-left text-xs border-[#6ABD45] bg-[#6ABD45]/10'
+                        : 'flex items-center justify-between rounded-xl border p-3 text-left text-xs border-white/10 bg-black/50 hover:border-white/30'
+                    }
                   >
                     <span className="font-bold">{prod.nombre}</span>
                     <span className="text-[#6ABD45]">${prod.precio} MXN</span>
@@ -215,7 +217,7 @@ export default function PanelPage() {
 
         {tab === 'MESEROS' && (
           <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-6 space-y-3">
-            <h2 className="disp text-lg">ÓRDENES POR MESA QR &amp; BARRA</h2>
+            <h2 className="disp text-lg">ÓRDENES POR MESA QR Y BARRA</h2>
             {ordenes.map((ord) => (
               <div
                 key={ord.id}
@@ -223,13 +225,10 @@ export default function PanelPage() {
               >
                 <div>
                   <p className="font-bold">
-                    {ord.tipoEntrega === 'MESA'
-                      ? `Mesa ${ord.mesaCodigo}`
-                      : `Retiro Barra (${ord.codigoRetiro})`}
+                    {ord.tipoEntrega === 'MESA' ? `Mesa ${ord.mesaCodigo}` : `Retiro Barra (${ord.codigoRetiro})`}
                   </p>
                   <p className="text-[11px] text-[#EBF1FF]/65">
-                    {ord.items.map((i) => `${i.cantidad}x ${i.nombre}`).join(', ')} · ${ord.total}{' '}
-                    MXN ({ord.metodoPago})
+                    {ord.items.map((i) => `${i.cantidad}x ${i.nombre}`).join(', ')} · ${ord.total} MXN ({ord.metodoPago})
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -257,7 +256,7 @@ export default function PanelPage() {
         {tab === 'CAJA' && (
           <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="disp text-lg">CAJA &amp; REPARTO POR INTEGRANTE</h2>
+              <h2 className="disp text-lg">CAJA Y REPARTO POR INTEGRANTE</h2>
               <span className="disp text-xl text-[#6ABD45]">Total: ${totalCaja} MXN</span>
             </div>
             <p className="text-[11px] text-[#EBF1FF]/65">
@@ -284,7 +283,7 @@ export default function PanelPage() {
 
         {tab === 'EKO' && (
           <section className="rounded-2xl border border-[#C9F72D]/40 bg-[#C9F72D]/[0.04] p-6 space-y-4">
-            <h2 className="disp text-lg text-[#C9F72D]">CONTROL EKO &amp; PREMIOS DE RULETA</h2>
+            <h2 className="disp text-lg text-[#C9F72D]">CONTROL EKO Y PREMIOS DE RULETA</h2>
             <p className="text-xs text-[#EBF1FF]/75">
               Canal activo: <strong>DJ-EN-VIVO</strong> · Premios configurados para esta fiesta:
             </p>
