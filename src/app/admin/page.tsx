@@ -64,6 +64,8 @@ export default async function SuperAdminPage() {
     const id = String(formData.get('id') || '');
     if (!id) return;
 
+    const rawStream = String(formData.get('eko_stream_url') || '').trim();
+
     await sb
       .from('eventos')
       .update({
@@ -73,6 +75,8 @@ export default async function SuperAdminPage() {
         aforo_maximo: Number(formData.get('aforo_maximo') || 120),
         max_invitaciones_por_miembro: Number(formData.get('max_invitaciones_por_miembro') || 2),
         asistencias_para_miembro: Number(formData.get('asistencias_para_miembro') || 2),
+        eko_stream_url: rawStream || null,
+        eko_minutos_por_ticket: Math.max(1, Number(formData.get('eko_minutos_por_ticket') || 15)),
       })
       .eq('id', id);
 
@@ -117,7 +121,7 @@ export default async function SuperAdminPage() {
         {evento && (
           <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-5 space-y-4">
             <h2 className="text-sm font-bold uppercase tracking-wider text-[#6ABD45]">
-              Evento activo — Nombre, precios y reglas
+              Evento activo — Nombre, precios, reglas y audio EKO
             </h2>
             <form action={actualizarEvento} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <input type="hidden" name="id" value={evento.id} />
@@ -184,6 +188,29 @@ export default async function SuperAdminPage() {
                   className="w-full rounded-xl border border-white/20 bg-black px-3 py-2 text-xs outline-none focus:border-[#6ABD45]"
                 />
               </div>
+              <div>
+                <label className="mb-1 block text-[10px] uppercase text-[#C9F72D]">
+                  URL Stream de Audio EKO (MP3/AAC/Icecast)
+                </label>
+                <input
+                  name="eko_stream_url"
+                  defaultValue={evento.eko_stream_url || ''}
+                  placeholder="https://... (vacío = tono de prueba)"
+                  className="w-full rounded-xl border border-[#C9F72D]/35 bg-black px-3 py-2 text-xs outline-none focus:border-[#C9F72D]"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] uppercase text-[#C9F72D]">
+                  Minutos EKO por 1 ticket de ruleta
+                </label>
+                <input
+                  type="number"
+                  min={1}
+                  name="eko_minutos_por_ticket"
+                  defaultValue={evento.eko_minutos_por_ticket ?? 15}
+                  className="w-full rounded-xl border border-[#C9F72D]/35 bg-black px-3 py-2 text-xs outline-none focus:border-[#C9F72D]"
+                />
+              </div>
               <div className="sm:col-span-2">
                 <button
                   type="submit"
@@ -196,7 +223,7 @@ export default async function SuperAdminPage() {
           </section>
         )}
 
-        {/* Árbol de Invitaciones y Promociones (Bloque 2/8) */}
+        {/* Árbol de Invitaciones y Promociones */}
         <section className="overflow-x-auto rounded-2xl border border-white/15 bg-white/[0.03] p-5 space-y-3">
           <div className="flex items-center gap-2 text-[#6ABD45]">
             <GitBranch className="h-4 w-4" />
@@ -225,7 +252,9 @@ export default async function SuperAdminPage() {
                       <p className="text-[10px] text-[#EBF1FF]/55">{m.instagram || m.email}</p>
                     </td>
                     <td className="py-2 pr-3 text-[11px] text-[#EBF1FF]/75">
-                      {host ? `${host.nombre}${host.instagram ? ` (${host.instagram})` : ''}` : 'Fundador / Directo'}
+                      {host
+                        ? `${host.nombre}${host.instagram ? ` (${host.instagram})` : ''}`
+                        : 'Fundador / Directo'}
                     </td>
                     <td className="py-2 pr-3 font-mono">{m.asistencias_reales_count}</td>
                     <td className="py-2 pr-3">

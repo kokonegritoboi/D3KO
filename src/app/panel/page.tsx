@@ -3,12 +3,12 @@
 import { useState } from 'react';
 import { DekoNav } from '@/components/DekoNav';
 import { PuertaScannerClient } from '@/components/PuertaScannerClient';
+import { EkoCanjeStaffClient } from '@/components/EkoCanjeStaffClient';
 import {
   EVENTO_ACTUAL,
   INSUMOS_DEMO,
   MENU_DEMO,
   ORDENES_DEMO,
-  PREMIOS_RULETA_DEMO,
   REPARTO_STAFF_DEMO,
 } from '@/lib/mock-data';
 import type { EstadoOrden, Orden, ProductoMenu } from '@/types/d3ko';
@@ -206,25 +206,7 @@ export default function PanelPage() {
           </section>
         )}
 
-        {tab === 'EKO' && (
-          <section className="rounded-2xl border border-[#C9F72D]/40 bg-[#C9F72D]/[0.04] p-6 space-y-4">
-            <h2 className="disp text-lg text-[#C9F72D]">CONTROL EKO Y PREMIOS DE RULETA</h2>
-            <p className="text-xs text-[#EBF1FF]/75">
-              Canal activo: <strong>DJ-EN-VIVO</strong> · Premios configurados para esta fiesta:
-            </p>
-            <div className="grid gap-2 sm:grid-cols-2">
-              {PREMIOS_RULETA_DEMO.map((p) => (
-                <div
-                  key={p.id}
-                  className="flex items-center justify-between rounded-xl border border-white/15 bg-black/60 px-4 py-3 text-xs"
-                >
-                  <span>{p.titulo}</span>
-                  <span className="text-[#C9F72D]">Stock: {p.stock}</span>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        {tab === 'EKO' && <EkoCanjeStaffClient />}
       </main>
     </div>
   );
