@@ -128,9 +128,9 @@ export default function PanelPage() {
                     <button
                       onClick={() => toggleAcceso(b.id, 'DENTRO')}
                       disabled={b.estadoAcceso === 'DENTRO'}
-                      className="rounded-lg bg-[#6ABD45] px-3 py-1.5 text-[11px] font-bold text-black disabled:opacity-30"
+                      className="roded-lg bg-[#6ABD45] px-3 py-1.5 text-[11px] font-bold text-black disabled:opacity-30"
                     >
-                      Entrada
+                      Entregada
                     </button>
                     <button
                       onClick={() => toggleAcceso(b.id, 'SALIO')}
