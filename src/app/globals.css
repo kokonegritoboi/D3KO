@@ -1,0 +1,31 @@
+@import url('https://fonts.googleapis.com/css2?family=Archivo:wght@700;800;900&family=Azeret+Mono:wght@400;500;600;700&display=swap');
+@import "tailwindcss";
+
+:root {
+  --negro: #000000;
+  --blanco: #EBF1FF;
+  --terminal: #067432;
+  --cctv: #6ABD45;
+  --caution: #BD9945;
+  --eko: #C9F72D;
+  --alerta: #FF4D2E;
+  --dim: rgba(235, 241, 255, 0.72);
+  --dim-2: rgba(235, 241, 255, 0.48);
+  --line: rgba(235, 241, 255, 0.14);
+  --panel: rgba(255, 255, 255, 0.035);
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  background: var(--negro);
+  color: var(--blanco);
+  font-family: 'Azeret Mono', ui-monospace, monospace;
+  -webkit-font-smoothing: antialiased;
+}
+
+.disp {
+  font-family: 'Archivo', sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.02em;
+}
