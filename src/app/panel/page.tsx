@@ -258,7 +258,7 @@ export default function PanelPage() {
               <span className="disp text-xl text-[#6ABD45]">Total: ${totalCaja} MXN</span>
             </div>
             <p className="text-[11px] text-[#EBF1FF]/65">
-              Métodos validados: {EVENTO_ACTUAL.metodosPagoValidados.juin() /* ... */}
+              Métodos validados: {EVENTO_ACTUAL.metodosPagoValidados.jpoin(' · ')}
             </p>
             <div className="space-y-2">
               {REPARTO_STAFF_DEMO.map((s) => (
