@@ -16,6 +16,14 @@ import { QrCode, GlassWater, ClipboardList, Wallet, Headphones, AlertTriangle } 
 
 type Tab = 'PUERTA' | 'BARRA' | 'MESEROS' | 'CAJA' | 'EKO';
 
+const TABS: { id: Tab; label: string }[] = [
+  { id: 'PUERTA', label: 'Puerta' },
+  { id: 'BARRA', label: 'Barra & Recetas' },
+  { id: 'MESEROS', label: 'Meseros' },
+  { id: 'CAJA', label: 'Caja & Reparto' },
+  { id: 'EKO', label: 'EKO / DJ' },
+];
+
 export default function PanelPage() {
   const [tab, setTab] = useState<Tab>('PUERTA');
   const [boletos, setBoletos] = useState<Boleto[]>(BOLETOS_DEMO);
@@ -66,26 +74,22 @@ export default function PanelPage() {
             <h1 className="disp text-2xl">{EVENTO_ACTUAL.nombre}</h1>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {(
-              [
-                { id: 'PUERTA', label: 'Puerta', icon: QrCode },
-                { id: 'BARRA', label: 'Barra & Recetas', icon: GlassWater },
-                { id: 'MESEROS', label: 'Meseros', icon: ClipboardList },
-                { id: 'CAJA', label: 'Caja & Reparto', icon: Wallet },
-                { id: 'EKO', label: 'EKO / DJ', icon: Headphones },
-              ] as const
-            ).map(({ id, label, icon: Icon }) => (
+            {TABS.map((t) => (
               <button
-                key={id}
-                onClick={() => setTab(id)}
+                key={t.id}
+                onClick={() => setTab(t.id)}
                 className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[11px] font-bold tracking-wider ${
-                  tab === id
+                  tab === t.id
                     ? 'bg-[#6ABD45] text-black'
                     : 'border border-white/15 text-[#EBF1FF]/70 hover:text-white'
                 }`}
               >
-                <Icon className="h-3.5 w-3.5" />
-                {label}
+                {t.id === 'PUERTA' && <QrCode className="h-3.5 w-3.5" />}
+                {t.id === 'BARRA' && <GlassWater className="h-3.5 w-3.5" />}
+                {t.id === 'MESEROS' && <ClipboardList className="h-3.5 w-3.5" />}
+                {t.id === 'CAJA' && <Wallet className="h-3.5 w-3.5" />}
+                {t.id === 'EKO' && <Headphones className="h-3.5 w-3.5" />}
+                {t.label}
               </button>
             ))}
           </div>
@@ -113,8 +117,7 @@ export default function PanelPage() {
                 >
                   <div>
                     <p className="font-bold">
-                      {b.miembro.nombre}{' '}
-                      <span className="text-[#6ABD45]">({b.miembro.rol})</span>
+                      {b.miembro.nombre} <span className="text-[#6ABD45]">({b.miembro.rol})</span>
                     </p>
                     <p className="text-[11px] text-[#EBF1FF]/60">
                       {b.miembro.instagram} · {b.folio} · Invitado por:{' '}
@@ -128,14 +131,14 @@ export default function PanelPage() {
                     <button
                       onClick={() => toggleAcceso(b.id, 'DENTRO')}
                       disabled={b.estadoAcceso === 'DENTRO'}
-                      className="roded-lg bg-[#6ABD45] px-3 py-1.5 text-[11px] font-bold text-black disabled:opacity-30"
+                      className="rounded-lg bg-[#6ABD45] px-3 py-1.5 text-[11px] font-bold text-black disabled:opacity-30"
                     >
-                      Entregada
+                      Entrada
                     </button>
                     <button
                       onClick={() => toggleAcceso(b.id, 'SALIO')}
                       disabled={b.estadoAcceso !== 'DENTRO'}
-                      className="rounded-lg border border-white/25 px-3 py-1.5 text-[11px] font-bold disabled:opacity-30"
+                      className="rounded-lg bg-[#6ABD45] px-3 py-1.5 text-[11px] font-bold text-black disabled:opacity-30"
                     >
                       Salida
                     </button>
@@ -144,7 +147,7 @@ export default function PanelPage() {
               ))}
             </div>
           </section>
-        )}
+        )
 
         {tab === 'BARRA' && (
           <div className="grid gap-6 lg:grid-cols-2">
@@ -249,7 +252,7 @@ export default function PanelPage() {
               </div>
             ))}
           </section>
-        )
+        )}
 
         {tab === 'CAJA' && (
           <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-6 space-y-4">
@@ -258,7 +261,7 @@ export default function PanelPage() {
               <span className="disp text-xl text-[#6ABD45]">Total: ${totalCaja} MXN</span>
             </div>
             <p className="text-[11px] text-[#EBF1FF]/65">
-              Métodos validados: {EVENTO_ACTUAL.metodosPagoValidados.jpoin(' · ')}
+              Métodos validados: {EVENTO_ACTUAL.metodosPagoValidados.join(' · ')}
             </p>
             <div className="space-y-2">
               {REPARTO_STAFF_DEMO.map((s) => (
