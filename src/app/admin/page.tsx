@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { createServerSupabase } from '@/lib/supabase/server';
 import { DekoNav } from '@/components/DekoNav';
 import { AdminStaffLinkGenerator } from '@/components/AdminStaffLinkGenerator';
-import { Crown, ShieldAlert, Users } from 'lucide-react';
+import { Crown, GitBranch, ShieldAlert, Users } from 'lucide-react';
 
 export default async function SuperAdminPage() {
   const supabase = await createServerSupabase();
@@ -22,29 +22,41 @@ export default async function SuperAdminPage() {
 
   if (!me?.es_super_admin) redirect('/panel');
 
-  const [{ data: evento }, { data: sesiones }, { data: staffList }, { data: links }] =
-    await Promise.all([
-      supabase
-        .from('eventos')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle(),
-      supabase
-        .from('sesiones_dispositivo')
-        .select('*')
-        .order('created_at', { ascending: false })
-        .limit(30),
-      supabase
-        .from('staff')
-        .select('id, nombre, rol, activo, porcentaje_reparto')
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('staff_links')
-        .select('id, token, rol_asignado, etiqueta, usado, revocado, otorga_super_admin, expira_at')
-        .order('created_at', { ascending: false })
-        .limit(15),
-    ]);
+  const [
+    { data: evento },
+    { data: sesiones },
+    { data: staffList },
+    { data: links },
+    { data: miembrosTree },
+  ] = await Promise.all([
+    supabase
+      .from('eventos')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+    supabase
+      .from('sesiones_dispositivo')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(30),
+    supabase
+      .from('staff')
+      .select('id, nombre, rol, activo, porcentaje_reparto')
+      .order('created_at', { ascending: false }),
+    supabase
+      .from('staff_links')
+      .select('id, token, rol_asignado, etiqueta, usado, revocado, otorga_super_admin, expira_at')
+      .order('created_at', { ascending: false })
+      .limit(15),
+    supabase
+      .from('miembros')
+      .select('id, nombre, email, instagram, rol, es_super_admin, asistencias_reales_count, invitado_por_id')
+      .order('created_at', { ascending: false })
+      .limit(100),
+  ]);
+
+  const miembrosMap = new Map((miembrosTree || []).map((m) => [m.id, m]));
 
   async function actualizarEvento(formData: FormData) {
     'use server';
@@ -63,6 +75,21 @@ export default async function SuperAdminPage() {
         asistencias_para_miembro: Number(formData.get('asistencias_para_miembro') || 2),
       })
       .eq('id', id);
+
+    revalidatePath('/admin');
+  }
+
+  async function cambiarRolMiembro(formData: FormData) {
+    'use server';
+    const sb = await createServerSupabase();
+    const miembroId = String(formData.get('miembro_id') || '');
+    const nuevoRol = String(formData.get('nuevo_rol') || '') === 'MIEMBRO' ? 'MIEMBRO' : 'INVITADO';
+    if (!miembroId) return;
+
+    await sb
+      .from('miembros')
+      .update({ rol: nuevoRol, updated_at: new Date().toISOString() })
+      .eq('id', miembroId);
 
     revalidatePath('/admin');
   }
@@ -168,6 +195,76 @@ export default async function SuperAdminPage() {
             </form>
           </section>
         )}
+
+        {/* Árbol de Invitaciones y Promociones (Bloque 2/8) */}
+        <section className="overflow-x-auto rounded-2xl border border-white/15 bg-white/[0.03] p-5 space-y-3">
+          <div className="flex items-center gap-2 text-[#6ABD45]">
+            <GitBranch className="h-4 w-4" />
+            <h2 className="text-sm font-bold uppercase tracking-wider">
+              Árbol de invitaciones y roles ({miembrosTree?.length || 0})
+            </h2>
+          </div>
+
+          <table className="w-full border-collapse text-left text-xs">
+            <thead>
+              <tr className="border-b border-white/15 text-[10px] uppercase text-[#EBF1FF]/60">
+                <th className="py-2 pr-3">Usuario</th>
+                <th className="py-2 pr-3">Invitado por</th>
+                <th className="py-2 pr-3">Asistencias</th>
+                <th className="py-2 pr-3">Rol</th>
+                <th className="py-2">Acción</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/10">
+              {(miembrosTree || []).map((m) => {
+                const host = m.invitado_por_id ? miembrosMap.get(m.invitado_por_id) : null;
+                return (
+                  <tr key={m.id}>
+                    <td className="py-2 pr-3">
+                      <p className="font-semibold">{m.nombre}</p>
+                      <p className="text-[10px] text-[#EBF1FF]/55">{m.instagram || m.email}</p>
+                    </td>
+                    <td className="py-2 pr-3 text-[11px] text-[#EBF1FF]/75">
+                      {host ? `${host.nombre}${host.instagram ? ` (${host.instagram})` : ''}` : 'Fundador / Directo'}
+                    </td>
+                    <td className="py-2 pr-3 font-mono">{m.asistencias_reales_count}</td>
+                    <td className="py-2 pr-3">
+                      <span
+                        className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                          m.es_super_admin
+                            ? 'border-[#C9F72D]/60 text-[#C9F72D]'
+                            : m.rol === 'MIEMBRO'
+                            ? 'border-[#6ABD45]/60 text-[#6ABD45]'
+                            : 'border-white/25 text-[#EBF1FF]/70'
+                        }`}
+                      >
+                        {m.es_super_admin ? 'SUPER ADMIN' : m.rol}
+                      </span>
+                    </td>
+                    <td className="py-2">
+                      {!m.es_super_admin && (
+                        <form action={cambiarRolMiembro}>
+                          <input type="hidden" name="miembro_id" value={m.id} />
+                          <input
+                            type="hidden"
+                            name="nuevo_rol"
+                            value={m.rol === 'MIEMBRO' ? 'INVITADO' : 'MIEMBRO'}
+                          />
+                          <button
+                            type="submit"
+                            className="rounded-lg border border-white/20 px-2.5 py-1 text-[10px] font-semibold hover:bg-white/10"
+                          >
+                            {m.rol === 'MIEMBRO' ? 'Bajar a Invitado' : 'Subir a Miembro'}
+                          </button>
+                        </form>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
 
         <section className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <div className="rounded-2xl border border-white/15 bg-white/[0.03] p-5 space-y-4">

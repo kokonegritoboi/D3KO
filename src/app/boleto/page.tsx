@@ -1,52 +1,87 @@
-'use client';
-
-import { useState } from 'react';
+import { redirect } from 'next/navigation';
+import { createServerSupabase } from '@/lib/supabase/server';
 import { DekoNav } from '@/components/DekoNav';
-import { BOLETOS_DEMO, EVENTO_ACTUAL } from '@/lib/mock-data';
-import { UserPlus, QrCode, CheckCircle2, Users } from 'lucide-react';
+import { QrCodeBox } from '@/components/QrCodeBox';
+import {
+  BoletoInvitacionesClient,
+  type InvitacionLinkItem,
+} from '@/components/BoletoInvitacionesClient';
 
-export default function BoletoPage() {
-  const usuario = BOLETOS_DEMO[0];
-  const [invitados, setInvitados] = useState(
-    BOLETOS_DEMO.filter((b) => b.miembro.invitadoPor === usuario.miembro.instagram)
-  );
-  const [nuevoIg, setNuevoIg] = useState('');
-  const [nuevoNombre, setNuevoNombre] = useState('');
+export default async function BoletoPage() {
+  const supabase = await createServerSupabase();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
 
-  const cupoRestante = Math.max(0, EVENTO_ACTUAL.maxInvitacionesPorMiembro - invitados.length);
-  const progresoMiembro = Math.min(
-    100,
-    Math.round((usuario.miembro.asistenciasReales / EVENTO_ACTUAL.asistenciasParaMiembro) * 100)
-  );
+  if (!user) redirect('/login?next=/boleto');
 
-  function emitirInvitacion(e: React.FormEvent) {
-    e.preventDefault();
-    if (!nuevoIg.trim() || !nuevoNombre.trim() || cupoRestante <= 0) return;
-    const ig = nuevoIg.startsWith('@') ? nuevoIg.trim() : `@${nuevoIg.trim()}`;
-    const folio = `D3KO-${String(100 + invitados.length + 1)}`;
-    setInvitados([
-      ...invitados,
-      {
-        id: `inv-${Date.now()}`,
-        folio,
-        qrToken: `QR-${folio}`,
-        miembro: {
-          id: `m-${Date.now()}`,
-          instagram: ig,
-          nombre: nuevoNombre.trim(),
-          rol: 'INVITADO',
-          invitadoPor: usuario.miembro.instagram,
-          asistenciasReales: 0,
-        },
-        estadoPago: 'PENDIENTE',
-        precioPagado: 150,
-        metodoPago: 'EFECTIVO',
-        estadoAcceso: 'PENDIENTE',
-      },
-    ]);
-    setNuevoIg('');
-    setNuevoNombre('');
-  }
+  const [{ data: miembro }, { data: evento }] = await Promise.all([
+    supabase
+      .from('miembros')
+      .select('id, nombre, email, instagram, rol, es_super_admin, asistencias_reales_count, invitado_por_id')
+      .eq('auth_user_id', user.id)
+      .maybeSingle(),
+    supabase
+      .from('eventos')
+      .select('*')
+      .eq('estado', 'ACTIVO')
+      .order('created_at', { ascending: false })
+      .limit(1)
+      .maybeSingle(),
+  ]);
+
+  if (!miembro) redirect('/login');
+
+  const [{ data: boleto }, { data: host }, { data: rawLinks }] = await Promise.all([
+    evento
+      ? supabase
+          .from('boletos')
+          .select('id, folio, qr_token, estado_pago, estado_acceso, precio_pagado')
+          .eq('evento_id', evento.id)
+          .eq('miembro_id', miembro.id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    miembro.invitado_por_id
+      ? supabase
+          .from('miembros')
+          .select('nombre, instagram')
+          .eq('id', miembro.invitado_por_id)
+          .maybeSingle()
+      : Promise.resolve({ data: null }),
+    evento
+      ? supabase
+          .from('invitaciones_links')
+          .select('id, codigo, etiqueta, usado, revocado, usado_at, usado_por_miembro_id')
+          .eq('evento_id', evento.id)
+          .eq('invitado_por_id', miembro.id)
+          .order('created_at', { ascending: false })
+      : Promise.resolve({ data: [] }),
+  ]);
+
+  const usedIds = (rawLinks || [])
+    .map((l) => l.usado_por_miembro_id)
+    .filter((x): x is string => Boolean(x));
+
+  const { data: invitadosNames } =
+    usedIds.length > 0
+      ? await supabase.from('miembros').select('id, nombre').in('id', usedIds)
+      : { data: [] };
+
+  const nameMap = new Map((invitadosNames || []).map((m) => [m.id, m.nombre]));
+  const initialLinks: InvitacionLinkItem[] = (rawLinks || []).map((l) => ({
+    id: l.id,
+    codigo: l.codigo,
+    etiqueta: l.etiqueta,
+    usado: l.usado,
+    revocado: l.revocado,
+    usado_at: l.usado_at,
+    invitado_nombre: l.usado_por_miembro_id ? nameMap.get(l.usado_por_miembro_id) || null : null,
+  }));
+
+  const metaAsistencias = evento?.asistencias_para_miembro ?? 2;
+  const asistencias = miembro.asistencias_reales_count ?? 0;
+  const progreso = Math.min(100, Math.round((asistencias / Math.max(1, metaAsistencias)) * 100));
+  const puedeInvitar = miembro.rol === 'MIEMBRO' || Boolean(miembro.es_super_admin);
 
   return (
     <div className="min-h-screen bg-black text-[#EBF1FF]">
@@ -54,90 +89,66 @@ export default function BoletoPage() {
       <main className="mx-auto max-w-3xl px-4 py-8 space-y-6">
         <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <span className="rounded-full border border-[#6ABD45]/50 px-2.5 py-1 text-[10px] font-bold tracking-widest text-[#6ABD45]">
-                {usuario.miembro.rol}
-              </span>
-              <h1 className="disp mt-3 text-2xl">{usuario.miembro.nombre}</h1>
-              <p className="text-xs text-[#EBF1FF]/65">{usuario.miembro.instagram}</p>
+            <div className="space-y-1">
+              <div className="flex flex-wrap gap-2">
+                <span className="rounded-full border border-[#6ABD45]/50 px-2.5 py-1 text-[10px] font-bold tracking-widest text-[#6ABD45]">
+                  {miembro.rol}
+                </span>
+                {miembro.es_super_admin && (
+                  <span className="rounded-full border border-[#C9F72D]/60 px-2.5 py-1 text-[10px] font-bold tracking-widest text-[#C9F72D]">
+                    SUPER ADMIN
+                  </span>
+                )}
+              </div>
+              <h1 className="disp pt-2 text-2xl">{miembro.nombre}</h1>
+              <p className="text-xs text-[#EBF1FF]/65">
+                {miembro.instagram || miembro.email}
+              </p>
+              {host && (
+                <p className="text-[11px] text-[#EBF1FF]/55">
+                  Invitado por: <strong className="text-[#EBF1FF]">{host.nombre}</strong>
+                  {host.instagram ? ` (${host.instagram})` : ''}
+                </p>
+              )}
             </div>
-            <div className="flex flex-col items-center rounded-xl border border-white/15 bg-black p-4">
-              <QrCode className="h-20 w-20 text-[#6ABD45]" />
-              <span className="mt-2 text-[11px] font-bold tracking-widest">{usuario.folio}</span>
-              <span className="text-[10px] text-[#6ABD45]">{usuario.estadoAcceso}</span>
-            </div>
+
+            {boleto ? (
+              <div className="flex flex-col items-center gap-1.5">
+                <QrCodeBox value={boleto.qr_token} size={132} label={boleto.folio} />
+                <span className="text-[10px] font-bold tracking-widest text-[#6ABD45]">
+                  {boleto.estado_acceso} · {boleto.estado_pago}
+                </span>
+              </div>
+            ) : (
+              <div className="rounded-xl border border-white/15 bg-black p-4 text-center text-xs text-[#EBF1FF]/60">
+                Sin boleto asignado aún para{' '}
+                <strong className="text-[#EBF1FF]">{evento?.nombre || 'el evento activo'}</strong>.
+              </div>
+            )}
           </div>
 
           <div className="mt-6 border-t border-white/10 pt-4">
             <div className="flex items-center justify-between text-[11px]">
               <span className="text-[#EBF1FF]/70">
-                Asistencias reales para rango MIEMBRO ({usuario.miembro.asistenciasReales}/
-                {EVENTO_ACTUAL.asistenciasParaMiembro})
+                Asistencias reales para rango MIEMBRO ({asistencias}/{metaAsistencias})
               </span>
-              <span className="font-bold text-[#6ABD45]">{progresoMiembro}%</span>
+              <span className="font-bold text-[#6ABD45]">{progreso}%</span>
             </div>
             <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
-              <div className="h-full bg-[#6ABD45]" style={{ width: `${progresoMiembro}%` }} />
+              <div className="h-full bg-[#6ABD45]" style={{ width: `${progreso}%` }} />
             </div>
           </div>
         </section>
 
-        <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-6">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <UserPlus className="h-5 w-5 text-[#6ABD45]" />
-              <h2 className="disp text-lg">ÁRBOL DE INVITACIÓN</h2>
-            </div>
-            <span className="text-xs text-[#BD9945]">
-              Cupo disponible: {cupoRestante} / {EVENTO_ACTUAL.maxInvitacionesPorMiembro}
-            </span>
-          </div>
-
-          <form onSubmit={emitirInvitacion} className="mt-4 grid gap-3 sm:grid-cols-3">
-            <input
-              value={nuevoNombre}
-              onChange={(e) => setNuevoNombre(e.target.value)}
-              placeholder="Nombre completo"
-              className="rounded-xl border border-white/20 bg-black px-3 py-2 text-xs outline-none focus:border-[#6ABD45]"
-            />
-            <input
-              value={nuevoIg}
-              onChange={(e) => setNuevoIg(e.target.value)}
-              placeholder="@instagram"
-              className="rounded-xl border border-white/20 bg-black px-3 py-2 text-xs outline-none focus:border-[#6ABD45]"
-            />
-            <button
-              type="submit"
-              disabled={cupoRestante <= 0}
-              className="rounded-xl bg-[#6ABD45] px-4 py-2 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-35"
-            >
-              Generar boleto
-            </button>
-          </form>
-
-          <div className="mt-5 space-y-2">
-            <p className="flex items-center gap-1.5 text-[10px] tracking-widest text-[#EBF1FF]/50">
-              <Users className="h-3.5 w-3.5" /> TUS INVITADOS EN ESTE EVENTO
-            </p>
-            {invitados.map((inv) => (
-              <div
-                key={inv.id}
-                className="flex items-center justify-between rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-xs"
-              >
-                <div>
-                  <p className="font-semibold">{inv.miembro.nombre}</p>
-                  <p className="text-[11px] text-[#EBF1FF]/60">
-                    {inv.miembro.instagram} · {inv.folio}
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1 rounded-full border border-white/15 px-2.5 py-1 text-[10px]">
-                  <CheckCircle2 className="h-3 w-3 text-[#6ABD45]" />
-                  {inv.estadoAcceso}
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+        {evento && (
+          <BoletoInvitacionesClient
+            eventoId={evento.id}
+            maxInvitaciones={evento.max_invitaciones_por_miembro}
+            esSuperAdmin={Boolean(miembro.es_super_admin)}
+            puedeInvitar={puedeInvitar}
+            initialLinks={initialLinks}
+          />
+        )}
       </main>
     </div>
   );

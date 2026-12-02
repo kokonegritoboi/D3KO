@@ -7,6 +7,7 @@ export async function GET(request: NextRequest) {
   const code = searchParams.get('code');
   const next = searchParams.get('next') || '';
   const staffToken = searchParams.get('staff_token');
+  const inviteCode = searchParams.get('invite_code');
   const flow = searchParams.get('flow');
 
   if (!code) {
@@ -43,6 +44,20 @@ export async function GET(request: NextRequest) {
   }
 
   await logDeviceSession(supabase, request, 'google');
+
+  if (inviteCode) {
+    const { error: invErr } = await supabase.rpc('canjear_invitacion', {
+      p_codigo: inviteCode,
+    });
+    if (invErr) {
+      return NextResponse.redirect(
+        `${origin}/invitacion/${encodeURIComponent(inviteCode)}?error=${encodeURIComponent(
+          invErr.message
+        )}`
+      );
+    }
+    return NextResponse.redirect(`${origin}/boleto?invitacion=ok`);
+  }
 
   if (next && next.startsWith('/')) {
     return NextResponse.redirect(`${origin}${next}`);

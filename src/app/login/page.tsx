@@ -4,7 +4,7 @@ import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { DekoNav } from '@/components/DekoNav';
-import { KeyRound, ShieldCheck } from 'lucide-react';
+import { KeyRound, ShieldCheck, Ticket } from 'lucide-react';
 
 type Mode = 'login' | 'signup' | 'forgot';
 
@@ -13,11 +13,12 @@ function LoginForm() {
   const searchParams = useSearchParams();
   const nextPath = searchParams.get('next') || '';
   const staffToken = searchParams.get('staff_token') || '';
+  const inviteCode = searchParams.get('invite_code') || '';
   const urlError = searchParams.get('error');
 
   const supabase = createClient();
 
-  const [mode, setMode] = useState<Mode>('login');
+  const [mode, setMode] = useState<Mode>(inviteCode ? 'signup' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [nombre, setNombre] = useState('');
@@ -34,6 +35,7 @@ function LoginForm() {
     const params = new URLSearchParams();
     if (nextPath) params.set('next', nextPath);
     if (staffToken) params.set('staff_token', staffToken);
+    if (inviteCode) params.set('invite_code', inviteCode);
 
     const redirectTo = `${origin}/auth/callback${
       params.toString() ? `?${params.toString()}` : ''
@@ -50,12 +52,34 @@ function LoginForm() {
     }
   }
 
-  async function redirectByRole() {
+  async function finalizeAfterEmailAuth() {
+    if (staffToken) {
+      const { error: rpcErr } = await supabase.rpc('canjear_staff_link', {
+        p_token: staffToken,
+        p_nombre: nombre || null,
+      });
+      if (rpcErr) throw rpcErr;
+      router.push('/panel');
+      router.refresh();
+      return;
+    }
+
+    if (inviteCode) {
+      const { error: invErr } = await supabase.rpc('canjear_invitacion', {
+        p_codigo: inviteCode,
+      });
+      if (invErr) throw invErr;
+      router.push('/boleto?invitacion=ok');
+      router.refresh();
+      return;
+    }
+
     if (nextPath && nextPath.startsWith('/')) {
       router.push(nextPath);
       router.refresh();
       return;
     }
+
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -107,12 +131,16 @@ function LoginForm() {
       }
 
       if (mode === 'signup') {
+        const cbParams = new URLSearchParams();
+        if (staffToken) cbParams.set('staff_token', staffToken);
+        if (inviteCode) cbParams.set('invite_code', inviteCode);
+
         const { data, error: signUpErr } = await supabase.auth.signUp({
           email,
           password,
           options: {
             emailRedirectTo: `${origin}/auth/callback${
-              staffToken ? `?staff_token=${encodeURIComponent(staffToken)}` : ''
+              cbParams.toString() ? `?${cbParams.toString()}` : ''
             }`,
             data: { nombre, instagram },
           },
@@ -125,19 +153,7 @@ function LoginForm() {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ metodo: staffToken ? 'staff_token' : 'email_password' }),
           });
-
-          if (staffToken) {
-            const { error: rpcErr } = await supabase.rpc('canjear_staff_link', {
-              p_token: staffToken,
-              p_nombre: nombre || null,
-            });
-            if (rpcErr) throw rpcErr;
-            router.push('/panel');
-            router.refresh();
-            return;
-          }
-
-          await redirectByRole();
+          await finalizeAfterEmailAuth();
           return;
         }
 
@@ -157,17 +173,7 @@ function LoginForm() {
         body: JSON.stringify({ metodo: staffToken ? 'staff_token' : 'email_password' }),
       });
 
-      if (staffToken) {
-        const { error: rpcErr } = await supabase.rpc('canjear_staff_link', {
-          p_token: staffToken,
-        });
-        if (rpcErr) throw rpcErr;
-        router.push('/panel');
-        router.refresh();
-        return;
-      }
-
-      await redirectByRole();
+      await finalizeAfterEmailAuth();
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Error al iniciar sesión');
     } finally {
@@ -180,7 +186,13 @@ function LoginForm() {
       <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-6 space-y-5">
         <header className="space-y-1">
           <div className="flex items-center gap-2 text-[#6ABD45]">
-            {staffToken ? <ShieldCheck className="h-4 w-4" /> : <KeyRound className="h-4 w-4" />}
+            {staffToken ? (
+              <ShieldCheck className="h-4 w-4" />
+            ) : inviteCode ? (
+              <Ticket className="h-4 w-4" />
+            ) : (
+              <KeyRound className="h-4 w-4" />
+            )}
             <span className="text-[10px] font-bold tracking-[0.2em]">D3KO // ACCESO</span>
           </div>
           <h1 className="disp text-2xl">
@@ -191,6 +203,11 @@ function LoginForm() {
           {staffToken && (
             <p className="text-xs text-[#C9F72D]">
               Enlace privado de Staff detectado. Inicia sesión o regístrate para activar tu rol.
+            </p>
+          )}
+          {inviteCode && (
+            <p className="text-xs text-[#6ABD45]">
+              Invitación privada detectada. Crea tu cuenta o entra para generar tu boleto QR.
             </p>
           )}
         </header>
