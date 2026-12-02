@@ -2,8 +2,8 @@
 
 import { useState } from 'react';
 import { DekoNav } from '@/components/DekoNav';
+import { PuertaScannerClient } from '@/components/PuertaScannerClient';
 import {
-  BOLETOS_DEMO,
   EVENTO_ACTUAL,
   INSUMOS_DEMO,
   MENU_DEMO,
@@ -11,7 +11,7 @@ import {
   PREMIOS_RULETA_DEMO,
   REPARTO_STAFF_DEMO,
 } from '@/lib/mock-data';
-import type { Boleto, EstadoOrden, Orden, ProductoMenu } from '@/types/d3ko';
+import type { EstadoOrden, Orden, ProductoMenu } from '@/types/d3ko';
 import { QrCode, GlassWater, ClipboardList, Wallet, Headphones, AlertTriangle } from 'lucide-react';
 
 type Tab = 'PUERTA' | 'BARRA' | 'MESEROS' | 'CAJA' | 'EKO';
@@ -26,41 +26,14 @@ const TABS: { id: Tab; label: string }[] = [
 
 export default function PanelPage() {
   const [tab, setTab] = useState<Tab>('PUERTA');
-  const [boletos, setBoletos] = useState<Boleto[]>(BOLETOS_DEMO);
-  const [busqueda, setBusqueda] = useState('');
   const [ordenes, setOrdenes] = useState<Orden[]>(ORDENES_DEMO);
   const [productoReceta, setProductoReceta] = useState<ProductoMenu | null>(MENU_DEMO[0]);
 
-  const aforoActual = boletos.filter((b) => b.estadoAcceso === 'DENTRO').length;
   const totalCaja = REPARTO_STAFF_DEMO.reduce((acc, s) => acc + s.cobrado, 0);
-
-  function toggleAcceso(id: string, nuevo: 'DENTRO' | 'SALIO') {
-    setBoletos((prev) =>
-      prev.map((b) =>
-        b.id === id
-          ? {
-              ...b,
-              estadoAcceso: nuevo,
-              ultimaHora: new Date().toLocaleTimeString('es-MX', {
-                hour: '2-digit',
-                minute: '2-digit',
-              }),
-            }
-          : b
-      )
-    );
-  }
 
   function avanzarOrden(id: string, estado: EstadoOrden) {
     setOrdenes((prev) => prev.map((o) => (o.id === id ? { ...o, estado } : o)));
   }
-
-  const boletosFiltrados = boletos.filter(
-    (b) =>
-      b.miembro.instagram.toLowerCase().includes(busqueda.toLowerCase()) ||
-      b.folio.toLowerCase().includes(busqueda.toLowerCase()) ||
-      b.miembro.nombre.toLowerCase().includes(busqueda.toLowerCase())
-  );
 
   return (
     <div className="min-h-screen bg-black text-[#EBF1FF]">
@@ -98,58 +71,7 @@ export default function PanelPage() {
           </div>
         </div>
 
-        {tab === 'PUERTA' && (
-          <section className="space-y-4 rounded-2xl border border-white/15 bg-white/[0.03] p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <h2 className="disp text-lg">CHECK-IN / CHECK-OUT EN PUERTA</h2>
-              <span className="rounded-full border border-[#6ABD45]/50 px-3 py-1 text-xs font-bold text-[#6ABD45]">
-                Aforo en vivo: {aforoActual} / {EVENTO_ACTUAL.aforoMaximo}
-              </span>
-            </div>
-            <input
-              value={busqueda}
-              onChange={(e) => setBusqueda(e.target.value)}
-              placeholder="Escanear QR o buscar @instagram / folio..."
-              className="w-full rounded-xl border border-white/20 bg-black px-4 py-2.5 text-xs outline-none focus:border-[#6ABD45]"
-            />
-            <div className="space-y-2">
-              {boletosFiltrados.map((b) => (
-                <div
-                  key={b.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/50 p-4 text-xs"
-                >
-                  <div>
-                    <p className="font-bold">
-                      {b.miembro.nombre} <span className="text-[#6ABD45]">({b.miembro.rol})</span>
-                    </p>
-                    <p className="text-[11px] text-[#EBF1FF]/60">
-                      {b.miembro.instagram} · {b.folio} · Invitado por: {b.miembro.invitadoPor ?? 'Fundador'}
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full border border-white/15 px-2.5 py-1 text-[10px]">
-                      {b.estadoAcceso}
-                    </span>
-                    <button
-                      onClick={() => toggleAcceso(b.id, 'DENTRO')}
-                      disabled={b.estadoAcceso === 'DENTRO'}
-                      className="rounded-lg bg-[#6ABD45] px-3 py-1.5 text-[11px] font-bold text-black disabled:opacity-30"
-                    >
-                      Entrada
-                    </button>
-                    <button
-                      onClick={() => toggleAcceso(b.id, 'SALIO')}
-                      disabled={b.estadoAcceso !== 'DENTRO'}
-                      className="rounded-lg border border-white/25 px-3 py-1.5 text-[11px] font-bold disabled:opacity-30"
-                    >
-                      Salida
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </section>
-        )}
+        {tab === 'PUERTA' && <PuertaScannerClient />}
 
         {tab === 'BARRA' && (
           <div className="grid gap-6 lg:grid-cols-2">
@@ -225,10 +147,13 @@ export default function PanelPage() {
               >
                 <div>
                   <p className="font-bold">
-                    {ord.tipoEntrega === 'MESA' ? `Mesa ${ord.mesaCodigo}` : `Retiro Barra (${ord.codigoRetiro})`}
+                    {ord.tipoEntrega === 'MESA'
+                      ? `Mesa ${ord.mesaCodigo}`
+                      : `Retiro Barra (${ord.codigoRetiro})`}
                   </p>
                   <p className="text-[11px] text-[#EBF1FF]/65">
-                    {ord.items.map((i) => `${i.cantidad}x ${i.nombre}`).join(', ')} · ${ord.total} MXN ({ord.metodoPago})
+                    {ord.items.map((i) => `${i.cantidad}x ${i.nombre}`).join(', ')} · ${ord.total}{' '}
+                    MXN ({ord.metodoPago})
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
