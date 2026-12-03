@@ -1,0 +1,229 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
+import { Mic, MonitorSpeaker, Radio, Square, Volume2 } from 'lucide-react';
+
+export default function DjEmitirPage() {
+  const supabase = createClient();
+  const [live, setLive] = useState(false);
+  const [sourceMode, setSourceMode] = useState<'system' | 'line'>('system');
+  const [level, setLevel] = useState(0);
+  const [chunksSent, setChunksSent] = useState(0);
+  const [error, setError] = useState<string | null>(null);
+
+  const streamRef = useRef<MediaStream | null>(null);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const rafRef = useRef<number | null>(null);
+  const audioCtxRef = useRef<AudioContext | null>(null);
+
+  function stopBroadcast() {
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    recorderRef.current?.stop();
+    recorderRef.current = null;
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    streamRef.current = null;
+    audioCtxRef.current?.close().catch(() => {});
+    audioCtxRef.current = null;
+    if (channelRef.current) {
+      supabase.removeChannel(channelRef.current);
+      channelRef.current = null;
+    }
+    setLive(false);
+    setLevel(0);
+  }
+
+  async function startBroadcast() {
+    setError(null);
+    try {
+      let mediaStream: MediaStream;
+      if (sourceMode === 'system') {
+        const display = await navigator.mediaDevices.getDisplayMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          } as MediaTrackConstraints,
+          video: true,
+        });
+        const audioTracks = display.getAudioTracks();
+        display.getVideoTracks().forEach((vt) => vt.stop());
+        if (audioTracks.length === 0) {
+          throw new Error('Activa la casilla "Compartir audio" al elegir la pestaña o pantalla.');
+        }
+        mediaStream = new MediaStream(audioTracks);
+      } else {
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          audio: {
+            echoCancellation: false,
+            noiseSuppression: false,
+            autoGainControl: false,
+          },
+        });
+      }
+
+      streamRef.current = mediaStream;
+
+      // VU meter en vivo
+      const ctx = new AudioContext();
+      audioCtxRef.current = ctx;
+      const src = ctx.createMediaStreamSource(mediaStream);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      src.connect(analyser);
+      const dataArr = new Uint8Array(analyser.frequencyBinCount);
+      const updateMeter = () => {
+        analyser.getByteTimeDomainData(dataArr);
+        let max = 0;
+        for (let i = 0; i < dataArr.length; i++) {
+          const v = Math.abs(dataArr[i] - 128) / 128;
+          if (v > max) max = v;
+        }
+        setLevel(Math.min(100, Math.round(max * 180)));
+        rafRef.current = requestAnimationFrame(updateMeter);
+      };
+      updateMeter();
+
+      // Canal Supabase Realtime Broadcast hacia los oyentes en /eko
+      const ch = supabase.channel('eko-dj-live', { config: { broadcast: { self: false } } });
+      await ch.subscribe();
+      channelRef.current = ch;
+
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+        ? 'audio/webm;codecs=opus'
+        : 'audio/webm';
+      const rec = new MediaRecorder(mediaStream, { mimeType, audioBitsPerSecond: 96000 });
+      recorderRef.current = rec;
+
+      rec.ondataavailable = async (ev) => {
+        if (ev.data.size === 0 || !channelRef.current) return;
+        const buf = await ev.data.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        let bin = '';
+        for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
+        const b64 = btoa(bin);
+        channelRef.current.send({
+          type: 'broadcast',
+          event: 'audio-chunk',
+          payload: { mimeType, b64, ts: Date.now() },
+        });
+        setChunksSent((c) => c + 1);
+      };
+
+      rec.start(1200);
+      setLive(true);
+    } catch (err: unknown) {
+      stopBroadcast();
+      setError(err instanceof Error ? err.message : 'No se pudo iniciar la transmisión');
+    }
+  }
+
+  useEffect(() => {
+    return () => stopBroadcast();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <main className="mx-auto max-w-2xl px-4 py-8 space-y-6 deko-enter">
+      <section className="deko-card deko-bracket p-6 space-y-5">
+        <div className="flex items-center justify-between">
+          <div>
+            <p className="text-[10px] font-bold tracking-[0.22em] text-[#C9F72D]">
+              [ D3KO // CABINA DJ EN VIVO ]
+            </p>
+            <h1 className="disp mt-1 text-2xl">TRANSMISOR DIRECTO A EKO</h1>
+            <p className="mt-1 text-xs text-[#EBF1FF]/70">
+              Envía el audio que suena en tu dispositivo o mezcladora directo a los asistentes
+              conectados en EKO.
+            </p>
+          </div>
+          <span
+            className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold tracking-widest ${
+              live
+                ? 'border-[#C9F72D] bg-[#C9F72D]/15 text-[#C9F72D]'
+                : 'border-white/20 text-[#EBF1FF]/55'
+            }`}
+          >
+            {live ? 'AL AIRE' : 'EN ESPERA'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <button
+            type="button"
+            disabled={live}
+            onClick={() => setSourceMode('system')}
+            className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-left text-xs transition ${
+              sourceMode === 'system'
+                ? 'border-[#C9F72D] bg-[#C9F72D]/10 text-[#C9F72D]'
+                : 'border-white/15 text-[#EBF1FF]/70'
+            }`}
+          >
+            <MonitorSpeaker className="h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-bold">Audio del sistema / pestaña</p>
+              <p className="text-[10px] opacity-75">Spotify, Rekordbox, navegador</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            disabled={live}
+            onClick={() => setSourceMode('line')}
+            className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-left text-xs transition ${
+              sourceMode === 'line'
+                ? 'border-[#C9F72D] bg-[#C9F72D]/10 text-[#C9F72D]'
+                : 'border-white/15 text-[#EBF1FF]/70'
+            }`}
+          >
+            <Mic className="h-4 w-4 shrink-0" />
+            <div>
+              <p className="font-bold">Interfaz / Línea DJ</p>
+              <p className="text-[10px] opacity-75">Sin filtros de voz ni compresión</p>
+            </div>
+          </button>
+        </div>
+
+        {/* VU Meter en tiempo real */}
+        <div className="rounded-xl border border-[#067432]/60 bg-black/70 p-4 space-y-2">
+          <div className="flex items-center justify-between text-[10px] text-[#EBF1FF]/60">
+            <span className="inline-flex items-center gap-1.5">
+              <Volume2 className="h-3.5 w-3.5 text-[#C9F72D]" />
+              NIVEL DE SEÑAL
+            </span>
+            <span className="font-mono">PAQUETES ENVIADOS: {chunksSent}</span>
+          </div>
+          <div className="h-3 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full bg-[#C9F72D] transition-all duration-75"
+              style={{ width: `${level}%` }}
+            />
+          </div>
+        </div>
+
+        {error && <p className="text-xs text-[#BD9945]">{error}</p>}
+
+        {!live ? (
+          <button
+            type="button"
+            onClick={startBroadcast}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C9F72D] py-3.5 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.98]"
+          >
+            <Radio className="h-4 w-4" />
+            Iniciar transmisión en vivo a EKO
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={stopBroadcast}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF4D2E] py-3.5 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.98]"
+          >
+            <Square className="h-4 w-4" />
+            Detener transmisión
+          </button>
+        )}
+      </section>
+    </main>
+  );
+}

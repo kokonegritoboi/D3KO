@@ -1,11 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useEkoAudio } from '@/components/EkoAudioProvider';
 import { BarcodeBox } from '@/components/BarcodeBox';
-import { Headphones, Sparkles, GlassWater, Play, Pause, Radio, RefreshCw } from 'lucide-react';
+import { Headphones, Sparkles, Play, Pause, Radio, RefreshCw } from 'lucide-react';
 
 interface PremioRow {
   id: string;
@@ -108,7 +107,7 @@ export default function EkoPage() {
   const ss = String(segundosTotales % 60).padStart(2, '0');
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-6 space-y-6">
+    <main className="mx-auto max-w-4xl px-4 py-6 space-y-6 deko-enter">
       <section className="deko-card deko-bracket border-[#C9F72D]/50 bg-[#C9F72D]/[0.05] p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -118,7 +117,7 @@ export default function EkoPage() {
             <h1 className="disp mt-1 text-3xl text-[#EBF1FF]">PISTA EN VIVO</h1>
             <p className="mt-1 text-xs text-[#EBF1FF]/70">
               Sin penalizaciones: acumula {minutosPorTicket} min en Modo Enfoque y gana 1 ticket
-              para la ruleta.
+              para la ruleta. El audio sigue sonando en toda la app.
             </p>
           </div>
           <div className="text-right">
@@ -132,19 +131,11 @@ export default function EkoPage() {
         <div className="flex flex-wrap gap-3">
           <button
             onClick={toggleAudio}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#C9F72D] px-6 py-3 text-xs font-bold uppercase tracking-wider text-black"
+            className="inline-flex items-center gap-2 rounded-xl bg-[#C9F72D] px-6 py-3 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.97]"
           >
             {enPista ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             {enPista ? 'Pausar audio' : 'Conectar al DJ'}
           </button>
-
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 rounded-xl border border-white/25 px-5 py-3 text-xs font-semibold uppercase tracking-wider text-[#EBF1FF] hover:border-[#C9F72D]"
-          >
-            <GlassWater className="h-4 w-4 text-[#C9F72D]" />
-            Pedir sin cortar EKO
-          </Link>
         </div>
 
         <div className="rounded-xl border border-[#067432]/60 bg-black/70 p-3.5 text-[11px] space-y-1.5">
@@ -167,7 +158,7 @@ export default function EkoPage() {
           <p className="text-[#EBF1FF]/60">
             Fuente:{' '}
             <strong>
-              {streamUrl ? 'Stream DJ configurado' : 'Tono de prueba local (sin URL en /admin)'}
+              {streamUrl ? 'Stream DJ configurado' : 'Señal en vivo / tono de prueba'}
             </strong>{' '}
             · Reconexiones: <strong>{reconexiones}</strong>
           </p>
@@ -203,14 +194,14 @@ export default function EkoPage() {
         <button
           onClick={girarRuleta}
           disabled={tickets <= 0 || girando}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#6ABD45] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-35"
+          className="inline-flex items-center gap-2 rounded-xl bg-[#6ABD45] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.97] disabled:opacity-35"
         >
           <Headphones className="h-4 w-4" />
           {girando ? 'Girando ruleta...' : 'Girar ruleta (1 ticket)'}
         </button>
 
         {ultimoPremio && (
-          <div className="rounded-xl border border-[#C9F72D]/50 bg-[#C9F72D]/10 p-4 space-y-3 text-center">
+          <div className="deko-card-pop rounded-xl border border-[#C9F72D]/50 bg-[#C9F72D]/10 p-4 space-y-3 text-center">
             <p className="text-xs text-[#C9F72D]">
               Ganaste: <strong>{ultimoPremio.titulo}</strong>. Muestra este código de barras en
               barra (un solo uso):
