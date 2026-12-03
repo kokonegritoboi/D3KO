@@ -83,12 +83,12 @@ export function DekoNav() {
 
   const leftAction = hayEventoActivo
     ? { href: '/eko', label: 'EKO', icon: Headphones, accent: '#C9F72D' }
-    : { href: '/vas', label: 'VAS', icon: Spade, accent: '#C9F72D' };
+    : { href: '/karta', label: 'KARTA', icon: Spade, accent: '#C9F72D' };
 
   const desktopItems = [
     { href: '/', label: 'PEDIR', icon: GlassWater, show: true },
     { href: '/eko', label: 'EKO', icon: Headphones, show: hayEventoActivo },
-    { href: '/vas', label: 'VAS CARTAS', icon: Spade, show: true },
+    { href: '/karta', label: 'KARTA', icon: Spade, show: true },
     { href: '/boleto', label: 'PERFIL', icon: User, show: true },
     { href: '/panel', label: 'OPERACIÓN', icon: Shield, show: isStaff || isSuperAdmin },
     { href: '/admin', label: 'CONTROL', icon: Crown, show: isSuperAdmin },
@@ -168,7 +168,7 @@ export function DekoNav() {
                 <div className="leading-tight">
                   <p className="disp text-base text-[#EBF1FF]">D3KO</p>
                   <p className="text-[9px] tracking-widest text-[#6ABD45]">
-                    {hayEventoActivo ? 'EVENTO ACTIVO' : 'MODO VAS'}
+                    {hayEventoActivo ? 'EVENTO ACTIVO' : 'MODO KARTA'}
                   </p>
                 </div>
               )}
@@ -190,7 +190,7 @@ export function DekoNav() {
                 item.href === '/'
                   ? isPedirActive
                   : pathname === item.href || pathname.startsWith(`${item.href}/`);
-              const isAcid = item.href === '/eko' || item.href === '/vas' || item.href === '/admin';
+              const isAcid = item.href === '/eko' || item.href === '/karta' || item.href === '/admin';
               return (
                 <Link
                   key={item.href}
@@ -239,7 +239,7 @@ export function DekoNav() {
         </div>
       </aside>
 
-      {/* BOTTOM NAV MÓVIL (Izq: EKO o VAS | Centro destacado: PEDIR | Der: PERFIL) */}
+      {/* BOTTOM NAV MÓVIL (Izq: EKO o KARTA | Centro destacado: PEDIR | Der: PERFIL) */}
       <nav className="fixed bottom-3 left-1/2 z-40 flex w-[calc(100%-24px)] max-w-sm -translate-x-1/2 items-center justify-around rounded-full border border-[#067432] bg-[#070A08]/95 px-3 py-2 shadow-2xl backdrop-blur md:hidden">
         <Link
           href={leftAction.href}

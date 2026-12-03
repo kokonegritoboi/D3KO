@@ -5,7 +5,7 @@ import { DekoNav } from '@/components/DekoNav';
 
 export const metadata: Metadata = {
   title: 'D3KO — Club Privado, Barra & EKO',
-  description: 'Pedidos desde tu celular, boletos QR, operación por rol, módulo EKO y cartas VAS.',
+  description: 'Pedidos desde tu celular, boletos QR, operación por rol, módulo EKO y juego de cartas KARTA.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

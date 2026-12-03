@@ -273,7 +273,7 @@ export function VasGameClient() {
           <p className="disp my-6 text-2xl sm:text-3xl leading-snug text-[#EBF1FF]">{cardText}</p>
 
           <p className="text-[10px] uppercase tracking-widest text-[#EBF1FF]/45">
-            D3KO // MAZO OFICIAL ({VAS_BANK.length} CARTAS)
+            KARTA // MAZO OFICIAL D3KO ({VAS_BANK.length} CARTAS)
           </p>
         </article>
 

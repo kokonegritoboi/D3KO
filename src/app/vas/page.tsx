@@ -1,5 +1,5 @@
-import { VasGameClient } from '@/components/VasGameClient';
+import { redirect } from 'next/navigation';
 
-export default function VasPage() {
-  return <VasGameClient />;
+export default function VasRedirectPage() {
+  redirect('/karta');
 }
