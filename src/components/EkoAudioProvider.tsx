@@ -329,7 +329,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         if (samples.length === 0) return;
 
         const buf = ctx.createBuffer(1, samples.length, sr);
-        buf.copyToChannel(samples, 0);
+        buf.getChannelData(0).set(samples);
 
         const src = ctx.createBufferSource();
         src.buffer = buf;
