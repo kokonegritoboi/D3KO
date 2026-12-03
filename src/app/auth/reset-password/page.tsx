@@ -4,7 +4,8 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { DekoNav } from '@/components/DekoNav';
-import { Lock } from 'lucide-react';
+import { PasswordStrengthMeter, evaluatePassword } from '@/components/PasswordStrengthMeter';
+import { Eye, EyeOff, Lock } from 'lucide-react';
 
 export default function ResetPasswordPage() {
   const router = useRouter();
@@ -12,16 +13,20 @@ export default function ResetPasswordPage() {
 
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
+
+  const pwCheck = evaluatePassword(password);
+  const matches = !confirm || password === confirm;
 
   async function handleUpdate(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
 
-    if (password.length < 6) {
-      setError('La contraseña debe tener al menos 6 caracteres.');
+    if (!pwCheck.isValid) {
+      setError('Tu nueva contraseña debe tener mínimo 8 caracteres y al menos 3 requisitos.');
       return;
     }
     if (password !== confirm) {
@@ -57,24 +62,40 @@ export default function ResetPasswordPage() {
           <h1 className="disp text-2xl">NUEVA CONTRASEÑA</h1>
 
           <form onSubmit={handleUpdate} className="space-y-3">
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={8}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Nueva contraseña (mín. 8 caracteres)"
+                className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 pr-10 text-xs outline-none focus:border-[#6ABD45]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#EBF1FF]/55 hover:text-white"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+
+            <PasswordStrengthMeter password={password} />
+
             <input
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Nueva contraseña (mín. 6 caracteres)"
-              className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 text-xs outline-none focus:border-[#6ABD45]"
-            />
-            <input
-              type="password"
-              required
-              minLength={6}
               value={confirm}
               onChange={(e) => setConfirm(e.target.value)}
               placeholder="Confirmar contraseña"
-              className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 text-xs outline-none focus:border-[#6ABD45]"
+              className={`w-full rounded-xl border bg-black px-3 py-2.5 text-xs outline-none ${
+                matches
+                  ? 'border-white/20 focus:border-[#6ABD45]'
+                  : 'border-[#FF4D2E] focus:border-[#FF4D2E]'
+              }`}
             />
+            {!matches && <p className="text-[11px] text-[#FF4D2E]">Las contraseñas no coinciden.</p>}
             {error && <p className="text-xs text-[#BD9945]">{error}</p>}
             {done && (
               <p className="text-xs text-[#6ABD45]">
@@ -83,8 +104,8 @@ export default function ResetPasswordPage() {
             )}
             <button
               type="submit"
-              disabled={loading}
-              className="w-full rounded-xl bg-[#6ABD45] py-2.5 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-50"
+              disabled={loading || !pwCheck.isValid || password !== confirm}
+              className="w-full rounded-xl bg-[#6ABD45] py-2.5 text-xs font-bold uppercase tracking-wider text-black disabled:opacity-40"
             >
               {loading ? 'Guardando...' : 'Guardar nueva contraseña'}
             </button>

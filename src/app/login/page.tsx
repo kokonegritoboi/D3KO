@@ -4,9 +4,12 @@ import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { DekoNav } from '@/components/DekoNav';
-import { KeyRound, ShieldCheck, Ticket } from 'lucide-react';
+import { PasswordStrengthMeter, evaluatePassword } from '@/components/PasswordStrengthMeter';
+import { Eye, EyeOff, KeyRound, ShieldCheck, Ticket } from 'lucide-react';
 
 type Mode = 'login' | 'signup' | 'forgot';
+
+const GOOGLE_AUTH_ENABLED = process.env.NEXT_PUBLIC_GOOGLE_AUTH_ENABLED === 'true';
 
 function LoginForm() {
   const router = useRouter();
@@ -21,6 +24,8 @@ function LoginForm() {
   const [mode, setMode] = useState<Mode>(inviteCode ? 'signup' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [nombre, setNombre] = useState('');
   const [instagram, setInstagram] = useState('');
   const [loading, setLoading] = useState(false);
@@ -28,6 +33,8 @@ function LoginForm() {
   const [error, setError] = useState<string | null>(urlError);
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const pwCheck = evaluatePassword(password);
+  const passwordsMatch = !confirmPassword || password === confirmPassword;
 
   async function handleGoogleLogin() {
     setLoading(true);
@@ -116,9 +123,23 @@ function LoginForm() {
 
   async function handleEmailSubmit(e: React.FormEvent) {
     e.preventDefault();
-    setLoading(true);
     setError(null);
     setMessage(null);
+
+    if (mode === 'signup') {
+      if (!pwCheck.isValid) {
+        setError(
+          'Tu contraseña debe tener al menos 8 caracteres y cumplir mínimo 3 requisitos de seguridad.'
+        );
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Las contraseñas no coinciden.');
+        return;
+      }
+    }
+
+    setLoading(true);
 
     try {
       if (mode === 'forgot') {
@@ -212,22 +233,23 @@ function LoginForm() {
           )}
         </header>
 
-        {mode !== 'forgot' && (
-          <button
-            type="button"
-            onClick={handleGoogleLogin}
-            disabled={loading}
-            className="w-full rounded-xl bg-[#EBF1FF] py-2.5 text-xs font-bold uppercase tracking-wider text-black transition hover:opacity-90 disabled:opacity-50"
-          >
-            Continuar con Google
-          </button>
+        {mode !== 'forgot' && GOOGLE_AUTH_ENABLED && (
+          <>
+            <button
+              type="button"
+              onClick={handleGoogleLogin}
+              disabled={loading}
+              className="w-full rounded-xl bg-[#EBF1FF] py-2.5 text-xs font-bold uppercase tracking-wider text-black transition hover:opacity-90 disabled:opacity-50"
+            >
+              Continuar con Google
+            </button>
+            <div className="flex items-center gap-3 text-[11px] text-[#EBF1FF]/40">
+              <span className="h-px flex-1 bg-white/15" />
+              <span>o con correo</span>
+              <span className="h-px flex-1 bg-white/15" />
+            </div>
+          </>
         )}
-
-        <div className="flex items-center gap-3 text-[11px] text-[#EBF1FF]/40">
-          <span className="h-px flex-1 bg-white/15" />
-          <span>o con correo</span>
-          <span className="h-px flex-1 bg-white/15" />
-        </div>
 
         <form onSubmit={handleEmailSubmit} className="space-y-3">
           {mode === 'signup' && (
@@ -260,15 +282,50 @@ function LoginForm() {
           />
 
           {mode !== 'forgot' && (
-            <input
-              type="password"
-              required
-              minLength={6}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Contraseña (mín. 6 caracteres)"
-              className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 text-xs outline-none focus:border-[#6ABD45]"
-            />
+            <div className="relative">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={mode === 'signup' ? 8 : 6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={
+                  mode === 'signup'
+                    ? 'Contraseña (mín. 8 caracteres)'
+                    : 'Contraseña'
+                }
+                className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 pr-10 text-xs outline-none focus:border-[#6ABD45]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[#EBF1FF]/55 hover:text-white"
+                aria-label="Mostrar u ocultar contraseña"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+              </button>
+            </div>
+          )}
+
+          {mode === 'signup' && (
+            <>
+              <PasswordStrengthMeter password={password} />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                required
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirmar contraseña"
+                className={`w-full rounded-xl border bg-black px-3 py-2.5 text-xs outline-none ${
+                  passwordsMatch
+                    ? 'border-white/20 focus:border-[#6ABD45]'
+                    : 'border-[#FF4D2E] focus:border-[#FF4D2E]'
+                }`}
+              />
+              {!passwordsMatch && (
+                <p className="text-[11px] text-[#FF4D2E]">Las contraseñas no coinciden.</p>
+              )}
+            </>
           )}
 
           {error && <p className="text-xs text-[#BD9945]">{error}</p>}
@@ -276,8 +333,8 @@ function LoginForm() {
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full rounded-xl bg-[#6ABD45] py-2.5 text-xs font-bold uppercase tracking-wider text-black transition hover:opacity-90 disabled:opacity-50"
+            disabled={loading || (mode === 'signup' && (!pwCheck.isValid || password !== confirmPassword))}
+            className="w-full rounded-xl bg-[#6ABD45] py-2.5 text-xs font-bold uppercase tracking-wider text-black transition hover:opacity-90 disabled:opacity-40"
           >
             {loading
               ? 'Procesando...'
@@ -292,15 +349,39 @@ function LoginForm() {
         <footer className="flex flex-wrap justify-between gap-2 border-t border-white/10 pt-3 text-[11px] text-[#EBF1FF]/60">
           {mode === 'login' ? (
             <>
-              <button type="button" onClick={() => setMode('signup')} className="underline">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('signup');
+                  setError(null);
+                  setMessage(null);
+                }}
+                className="underline"
+              >
                 Crear cuenta
               </button>
-              <button type="button" onClick={() => setMode('forgot')} className="underline">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('forgot');
+                  setError(null);
+                  setMessage(null);
+                }}
+                className="underline"
+              >
                 ¿Olvidaste tu contraseña?
               </button>
             </>
           ) : (
-            <button type="button" onClick={() => setMode('login')} className="underline">
+            <button
+              type="button"
+              onClick={() => {
+                setMode('login');
+                setError(null);
+                setMessage(null);
+              }}
+              className="underline"
+            >
               Volver a iniciar sesión
             </button>
           )}

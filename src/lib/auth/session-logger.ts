@@ -16,9 +16,12 @@ export function extractClientMeta(request: NextRequest) {
     'unknown';
 
   const userAgent = request.headers.get('user-agent') || 'unknown';
+  // El hash de dispositivo se basa solo en el dispositivo/navegador normalizado,
+  // no en la IP, para evitar falsos positivos al cambiar entre Wi-Fi y datos móviles.
+  const normalizedUa = userAgent.toLowerCase().replace(/\s+/g, ' ').trim();
   const dispositivoHash = crypto
     .createHash('sha256')
-    .update(`${ip}|${userAgent}`)
+    .update(normalizedUa)
     .digest('hex');
 
   return { ip, userAgent, dispositivoHash };
