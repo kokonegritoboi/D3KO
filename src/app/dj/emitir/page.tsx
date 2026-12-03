@@ -17,6 +17,7 @@ export default function DjEmitirPage() {
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const rafRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
+  const initB64Ref = useRef<string | null>(null);
 
   function stopBroadcast() {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -27,9 +28,11 @@ export default function DjEmitirPage() {
     audioCtxRef.current?.close().catch(() => {});
     audioCtxRef.current = null;
     if (channelRef.current) {
+      channelRef.current.send({ type: 'broadcast', event: 'dj-stop', payload: { ts: Date.now() } });
       supabase.removeChannel(channelRef.current);
       channelRef.current = null;
     }
+    initB64Ref.current = null;
     setLive(false);
     setLevel(0);
   }
@@ -103,10 +106,12 @@ export default function DjEmitirPage() {
         let bin = '';
         for (let i = 0; i < bytes.byteLength; i++) bin += String.fromCharCode(bytes[i]);
         const b64 = btoa(bin);
+        const isFirst = !initB64Ref.current;
+        if (isFirst) initB64Ref.current = b64;
         channelRef.current.send({
           type: 'broadcast',
           event: 'audio-chunk',
-          payload: { mimeType, b64, ts: Date.now() },
+          payload: { mimeType, b64, initB64: isFirst ? null : initB64Ref.current, isFirst, ts: Date.now() },
         });
         setChunksSent((c) => c + 1);
       };

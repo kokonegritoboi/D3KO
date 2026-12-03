@@ -237,6 +237,57 @@ export default async function SuperAdminPage() {
         </section>
       )}
 
+      <section className="grid gap-4 md:grid-cols-2">
+        <div className="deko-card p-5 space-y-3 border-[#C9F72D]/30">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#C9F72D]">
+              Cabina DJ en vivo (EKO)
+            </h2>
+            <span className="rounded-full border border-[#C9F72D]/40 bg-[#C9F72D]/10 px-2.5 py-0.5 font-mono text-[10px] text-[#C9F72D]">
+              AUDIO DIRECTO
+            </span>
+          </div>
+          <p className="text-xs text-[#EBF1FF]/70">
+            Comparte este enlace con el DJ para transmitir lo que suena en su computadora o interfaz directo a todos los oyentes de EKO.
+          </p>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <Link
+              href="/dj/emitir"
+              className="deko-btn-primary px-4 py-2 text-xs font-bold uppercase tracking-wider"
+            >
+              Abrir /dj/emitir
+            </Link>
+            <span className="rounded-lg border border-white/10 bg-black/60 px-3 py-2 font-mono text-[11px] text-[#EBF1FF]/70">
+              /dj/emitir
+            </span>
+          </div>
+        </div>
+
+        <div className="deko-card p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#6ABD45]">
+              Accesos QR de Mesas (Pedir)
+            </h2>
+            <span className="font-mono text-[10px] text-[#EBF1FF]/50">/?mesa=M-01</span>
+          </div>
+          <p className="text-xs text-[#EBF1FF]/70">
+            Cada mesa tiene su propia liga para QR físico. Al escanearla, todos los pedidos del invitado quedan amarrados a esa mesa.
+          </p>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {['M-01', 'M-02', 'M-03', 'M-04'].map((mesa) => (
+              <Link
+                key={mesa}
+                href={`/?mesa=${mesa}`}
+                className="flex flex-col items-center justify-center rounded-xl border border-[#067432]/60 bg-black/60 p-2.5 text-center transition hover:border-[#C9F72D] hover:bg-[#067432]/20"
+              >
+                <span className="font-mono text-sm font-bold text-[#EBF1FF]">{mesa}</span>
+                <span className="text-[10px] text-[#6ABD45]">Probar QR</span>
+              </Link>
+            ))}
+          </div>
+        </div>
+      </section>
+
       <section className="deko-card overflow-x-auto p-5 space-y-3">
         <div className="flex items-center gap-2 text-[#6ABD45]">
           <GitBranch className="h-4 w-4" />

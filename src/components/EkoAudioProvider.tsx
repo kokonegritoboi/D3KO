@@ -67,6 +67,12 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const enPistaRef = useRef(false);
   enPistaRef.current = enPista;
+  const djChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const mediaSourceRef = useRef<MediaSource | null>(null);
+  const sourceBufferRef = useRef<SourceBuffer | null>(null);
+  const chunkQueueRef = useRef<Uint8Array[]>([]);
+  const djInitializedRef = useRef(false);
+  const [djLive, setDjLive] = useState(false);
 
   const refreshSession = useCallback(async () => {
     const { data: ev } = await supabase
@@ -218,6 +224,104 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     }, 2500);
   }, [streamUrl, startStream]);
 
+  const stopDjReceiver = useCallback(() => {
+    if (djChannelRef.current) {
+      supabase.removeChannel(djChannelRef.current);
+      djChannelRef.current = null;
+    }
+    chunkQueueRef.current = [];
+    djInitializedRef.current = false;
+    sourceBufferRef.current = null;
+    if (mediaSourceRef.current) {
+      try {
+        if (mediaSourceRef.current.readyState === 'open') {
+          mediaSourceRef.current.endOfStream();
+        }
+      } catch {
+        // ignore
+      }
+      mediaSourceRef.current = null;
+    }
+    setDjLive(false);
+  }, [supabase]);
+
+  // Escucha transmisión en vivo de cabina DJ (/dj/emitir) vía Supabase Realtime Broadcast
+  useEffect(() => {
+    if (!enPista) {
+      stopDjReceiver();
+      return;
+    }
+
+    const decodeB64 = (b64: string) => {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return arr;
+    };
+
+    const flushQueue = () => {
+      const sb = sourceBufferRef.current;
+      if (!sb || sb.updating || chunkQueueRef.current.length === 0) return;
+      const next = chunkQueueRef.current.shift();
+      if (!next) return;
+      try {
+        sb.appendBuffer(next as unknown as BufferSource);
+      } catch {
+        // ignorar chunk corrupto o fuera de orden
+      }
+    };
+
+    const ensureMediaSource = (mimeType: string) => {
+      if (mediaSourceRef.current) return;
+      if (typeof window === 'undefined' || !('MediaSource' in window)) return;
+      if (!MediaSource.isTypeSupported(mimeType)) return;
+      const audio = audioRef.current;
+      if (!audio) return;
+
+      stopTestTone();
+      const ms = new MediaSource();
+      mediaSourceRef.current = ms;
+      audio.src = URL.createObjectURL(ms);
+      ms.addEventListener('sourceopen', () => {
+        try {
+          const sb = ms.addSourceBuffer(mimeType);
+          sourceBufferRef.current = sb;
+          sb.addEventListener('updateend', flushQueue);
+          flushQueue();
+          audio.play().catch(() => {});
+          setAudioStatus('EN_VIVO');
+        } catch {
+          // fallback si el navegador rechaza el codec
+        }
+      });
+    };
+
+    const ch = supabase.channel('eko-dj-live');
+    ch.on('broadcast', { event: 'audio-chunk' }, ({ payload }) => {
+      if (!enPistaRef.current || !payload?.b64) return;
+      const mimeType = typeof payload.mimeType === 'string' ? payload.mimeType : 'audio/webm;codecs=opus';
+      setDjLive(true);
+      ensureMediaSource(mimeType);
+      if (!djInitializedRef.current && payload.initB64 && !payload.isFirst) {
+        chunkQueueRef.current.push(decodeB64(payload.initB64));
+        djInitializedRef.current = true;
+      } else if (payload.isFirst) {
+        djInitializedRef.current = true;
+      }
+      chunkQueueRef.current.push(decodeB64(payload.b64));
+      flushQueue();
+    });
+    ch.on('broadcast', { event: 'dj-stop' }, () => {
+      setDjLive(false);
+    });
+    ch.subscribe();
+    djChannelRef.current = ch;
+
+    return () => {
+      stopDjReceiver();
+    };
+  }, [enPista, supabase, stopTestTone, stopDjReceiver]);
+
   const toggleAudio = useCallback(async () => {
     if (enPista) {
       if (startedAtRef.current) {
@@ -292,10 +396,10 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
 
       {/* Mini barra flotante cuando el usuario navega a /pedir u otra vista con EKO activo */}
       {enPista && pathname !== '/eko' && (
-        <div className="fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#C9F72D]/60 bg-black/95 px-4 py-2 text-xs text-[#EBF1FF] shadow-lg backdrop-blur">
+        <div className="fixed bottom-24 md:bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#C9F72D]/60 bg-black/95 px-4 py-2 text-xs text-[#EBF1FF] shadow-lg backdrop-blur">
           <Headphones className="h-4 w-4 text-[#C9F72D]" />
           <span className="font-bold text-[#C9F72D]">EKO {mm}:{ss}</span>
-          <span className="text-[10px] text-[#EBF1FF]/60">{audioStatus}</span>
+          <span className="text-[10px] text-[#EBF1FF]/60">{djLive ? "DJ EN VIVO" : audioStatus}</span>
           <button
             type="button"
             onClick={toggleAudio}

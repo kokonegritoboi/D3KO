@@ -1,7 +1,7 @@
 // Banco completo de cartas y temas portado nativamente desde kokonegritoboi/vas
 export type VasCardType = 'solo' | 'group' | 'round' | 'story' | 'wild';
 export interface VasTema { k: string; n: string; h: string; }
-export interface VasCard { t: VasCardType; l: 1 | 2 | 3; tema: string; d: number; v?: string; x: string; a?: number; }
+export interface VasCard { t: VasCardType; l: 1 | 2 | 3; tema: string; d: number; v?: string; x: string; a?: number; fmt?: string; w?: string; }
 
 export const VAS_LEVELS: Record<1 | 2 | 3, { title: string; desc: string }> = {
   1: { title: 'Romper el hielo', desc: 'Para conocerse y calentar motores' },
