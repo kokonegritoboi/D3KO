@@ -2,18 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { calibrateEkoClock, getServerNow } from '@/lib/eko-sync';
-import { Mic, MonitorSpeaker, Radio, Square, Volume2 } from 'lucide-react';
+import { FileAudio, Mic, MonitorSpeaker, Radio, Square, Volume2, Waves } from 'lucide-react';
+
+type SourceMode = 'system' | 'line' | 'file' | 'beat';
 
 export default function DjEmitirPage() {
   const supabase = createClient();
   const [live, setLive] = useState(false);
-  const [sourceMode, setSourceMode] = useState<'system' | 'line'>('system');
+  const [canSystemAudio, setCanSystemAudio] = useState(true);
+  const [sourceMode, setSourceMode] = useState<SourceMode>('system');
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [level, setLevel] = useState(0);
   const [chunksSent, setChunksSent] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [clockOffsetMs, setClockOffsetMs] = useState(0);
-  const [rttMs, setRttMs] = useState(0);
 
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -21,50 +22,80 @@ export default function DjEmitirPage() {
   const rafRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const initB64Ref = useRef<string | null>(null);
-  const seqRef = useRef<number>(0);
-  const clockOffsetRef = useRef<number>(0);
-  clockOffsetRef.current = clockOffsetMs;
+  const beatTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const fileSourceRef = useRef<AudioBufferSourceNode | null>(null);
 
   useEffect(() => {
-    calibrateEkoClock(5).then(({ offsetMs, rttMs: rtt }) => {
-      setClockOffsetMs(offsetMs);
-      setRttMs(rtt);
-    });
+    const supported =
+      typeof navigator !== 'undefined' &&
+      Boolean(navigator.mediaDevices) &&
+      typeof navigator.mediaDevices.getDisplayMedia === 'function';
+    setCanSystemAudio(supported);
+    if (!supported) {
+      setSourceMode('file');
+    }
   }, []);
 
   function stopBroadcast() {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
-    recorderRef.current?.stop();
+    if (beatTimerRef.current) {
+      clearInterval(beatTimerRef.current);
+      beatTimerRef.current = null;
+    }
+    try {
+      fileSourceRef.current?.stop();
+    } catch {
+      // ignore
+    }
+    fileSourceRef.current = null;
+    if (recorderRef.current && recorderRef.current.state !== 'inactive') {
+      try {
+        recorderRef.current.stop();
+      } catch {
+        // ignore
+      }
+    }
     recorderRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     audioCtxRef.current?.close().catch(() => {});
     audioCtxRef.current = null;
     if (channelRef.current) {
-      channelRef.current.send({
-        type: 'broadcast',
-        event: 'dj-stop',
-        payload: { ts: Date.now(), serverTs: getServerNow(clockOffsetRef.current) },
-      });
+      channelRef.current.send({ type: 'broadcast', event: 'dj-stop', payload: { ts: Date.now() } });
       supabase.removeChannel(channelRef.current);
       channelRef.current = null;
     }
     initB64Ref.current = null;
-    seqRef.current = 0;
     setLive(false);
     setLevel(0);
   }
 
+  useEffect(() => {
+    return () => {
+      stopBroadcast();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function startBroadcast() {
     setError(null);
     try {
-      const cal = await calibrateEkoClock(5);
-      setClockOffsetMs(cal.offsetMs);
-      setRttMs(cal.rttMs);
-      clockOffsetRef.current = cal.offsetMs;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const ctx = new AudioCtx();
+      if (ctx.state === 'suspended') await ctx.resume();
+      audioCtxRef.current = ctx;
 
       let mediaStream: MediaStream;
+      let analyserSource: AudioNode;
+
       if (sourceMode === 'system') {
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getDisplayMedia !== 'function') {
+          throw new Error(
+            'Tu navegador móvil/tablet no soporta captura de pantalla/sistema. Usa "Archivo MP3/WAV", "Interfaz / Línea DJ" o "Beat de prueba" en este dispositivo (o abre Chrome/Edge en PC/Mac).'
+          );
+        }
         const display = await navigator.mediaDevices.getDisplayMedia({
           audio: {
             echoCancellation: false,
@@ -79,7 +110,11 @@ export default function DjEmitirPage() {
           throw new Error('Activa la casilla "Compartir audio" al elegir la pestaña o pantalla.');
         }
         mediaStream = new MediaStream(audioTracks);
-      } else {
+        analyserSource = ctx.createMediaStreamSource(mediaStream);
+      } else if (sourceMode === 'line') {
+        if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+          throw new Error('Este navegador no permite acceso a entrada de audio / micrófono.');
+        }
         mediaStream = await navigator.mediaDevices.getUserMedia({
           audio: {
             echoCancellation: false,
@@ -87,17 +122,57 @@ export default function DjEmitirPage() {
             autoGainControl: false,
           },
         });
+        analyserSource = ctx.createMediaStreamSource(mediaStream);
+      } else if (sourceMode === 'file') {
+        if (!selectedFile) {
+          throw new Error('Selecciona primero un archivo MP3, WAV o M4A desde tu dispositivo.');
+        }
+        const arrayBuf = await selectedFile.arrayBuffer();
+        const audioBuffer = await ctx.decodeAudioData(arrayBuf.slice(0));
+        const dest = ctx.createMediaStreamDestination();
+        const src = ctx.createBufferSource();
+        src.buffer = audioBuffer;
+        src.loop = true;
+        src.connect(dest);
+        src.connect(ctx.destination); // monitoreo local en cabina
+        src.start(0);
+        fileSourceRef.current = src;
+        mediaStream = dest.stream;
+        analyserSource = src;
+      } else {
+        // Beat sintético interno a 124 BPM para pruebas instantáneas en cualquier celular/tablet
+        const dest = ctx.createMediaStreamDestination();
+        const master = ctx.createGain();
+        master.gain.value = 0.65;
+        master.connect(dest);
+        master.connect(ctx.destination);
+
+        const triggerKick = () => {
+          const now = ctx.currentTime;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(140, now);
+          osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+          gain.gain.setValueAtTime(0.9, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+          osc.connect(gain);
+          gain.connect(master);
+          osc.start(now);
+          osc.stop(now + 0.24);
+        };
+        triggerKick();
+        beatTimerRef.current = setInterval(triggerKick, 484); // ~124 BPM
+        mediaStream = dest.stream;
+        analyserSource = master;
       }
 
       streamRef.current = mediaStream;
 
       // VU meter en vivo
-      const ctx = new AudioContext();
-      audioCtxRef.current = ctx;
-      const src = ctx.createMediaStreamSource(mediaStream);
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
-      src.connect(analyser);
+      analyserSource.connect(analyser);
       const dataArr = new Uint8Array(analyser.frequencyBinCount);
       const updateMeter = () => {
         analyser.getByteTimeDomainData(dataArr);
@@ -116,10 +191,19 @@ export default function DjEmitirPage() {
       await ch.subscribe();
       channelRef.current = ch;
 
-      const mimeType = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
-        ? 'audio/webm;codecs=opus'
-        : 'audio/webm';
-      const rec = new MediaRecorder(mediaStream, { mimeType, audioBitsPerSecond: 96000 });
+      if (typeof MediaRecorder === 'undefined') {
+        throw new Error('Este navegador no soporta MediaRecorder para transmitir audio.');
+      }
+
+      const preferredTypes = [
+        'audio/webm;codecs=opus',
+        'audio/webm',
+        'audio/mp4',
+      ];
+      const mimeType = preferredTypes.find((t) => MediaRecorder.isTypeSupported(t)) || '';
+      const rec = mimeType
+        ? new MediaRecorder(mediaStream, { mimeType, audioBitsPerSecond: 96000 })
+        : new MediaRecorder(mediaStream);
       recorderRef.current = rec;
 
       rec.ondataavailable = async (ev) => {
@@ -131,25 +215,21 @@ export default function DjEmitirPage() {
         const b64 = btoa(bin);
         const isFirst = !initB64Ref.current;
         if (isFirst) initB64Ref.current = b64;
-        seqRef.current += 1;
         channelRef.current.send({
           type: 'broadcast',
           event: 'audio-chunk',
           payload: {
-            mimeType,
+            mimeType: rec.mimeType || mimeType || 'audio/webm;codecs=opus',
             b64,
             initB64: isFirst ? null : initB64Ref.current,
             isFirst,
-            seq: seqRef.current,
             ts: Date.now(),
-            serverTs: getServerNow(clockOffsetRef.current),
           },
         });
         setChunksSent((c) => c + 1);
       };
 
-      // Chunks de 600ms para reducir la latencia percibida a la mitad
-      rec.start(600);
+      rec.start(1200);
       setLive(true);
     } catch (err: unknown) {
       stopBroadcast();
@@ -157,51 +237,43 @@ export default function DjEmitirPage() {
     }
   }
 
-  useEffect(() => {
-    return () => stopBroadcast();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   return (
-    <main className="mx-auto max-w-2xl px-4 py-8 space-y-6 deko-enter">
-      <section className="deko-card deko-bracket p-6 space-y-5">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-[10px] font-bold tracking-[0.22em] text-[#C9F72D]">
-              [ D3KO // CABINA DJ EN VIVO ]
-            </p>
-            <h1 className="disp mt-1 text-2xl">TRANSMISOR DIRECTO A EKO</h1>
-            <p className="mt-1 text-xs text-[#EBF1FF]/70">
-              Envía el audio que suena en tu dispositivo o mezcladora directo a los asistentes
-              conectados en EKO con marca de tiempo NTP sincronizada.
-            </p>
-          </div>
-          <span
-            className={`rounded-lg border px-2.5 py-1 text-[10px] font-bold tracking-widest ${
-              live
-                ? 'border-[#C9F72D] bg-[#C9F72D]/15 text-[#C9F72D]'
-                : 'border-white/20 text-[#EBF1FF]/55'
-            }`}
-          >
-            {live ? 'AL AIRE' : 'EN ESPERA'}
-          </span>
+    <main className="mx-auto max-w-3xl p-4 sm:p-6 space-y-5 deko-enter">
+      <section className="deko-card deko-bracket p-5 sm:p-6 space-y-5">
+        <div className="space-y-1">
+          <p className="text-[11px] font-bold tracking-widest text-[#C9F72D]">
+            [ D3KO // CABINA DJ EN VIVO ]
+          </p>
+          <h1 className="disp text-3xl sm:text-4xl text-[#EBF1FF]">
+            TRANSMISOR DIRECTO A EKO
+          </h1>
+          <p className="text-xs text-[#EBF1FF]/70">
+            Envía el audio de tu mezcladora, archivo MP3/WAV o computadora directo a todos los asistentes conectados en /eko.
+          </p>
         </div>
 
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {/* Selector de fuente de audio (4 opciones adaptables a PC y Tablet/Móvil) */}
+        <div className="grid gap-2.5 sm:grid-cols-2">
           <button
             type="button"
-            disabled={live}
+            disabled={live || !canSystemAudio}
             onClick={() => setSourceMode('system')}
-            className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-left text-xs transition ${
+            className={`flex items-start gap-3 border p-3.5 text-left transition ${
               sourceMode === 'system'
-                ? 'border-[#C9F72D] bg-[#C9F72D]/10 text-[#C9F72D]'
-                : 'border-white/15 text-[#EBF1FF]/70'
-            }`}
+                ? 'border-[#C9F72D] bg-[#C9F72D]/10 text-[#EBF1FF]'
+                : 'border-[#067432]/60 bg-[#030B06] text-[#EBF1FF]/70 hover:border-[#6ABD45]'
+            } ${!canSystemAudio ? 'opacity-45 cursor-not-allowed' : ''}`}
           >
-            <MonitorSpeaker className="h-4 w-4 shrink-0" />
+            <MonitorSpeaker className="mt-0.5 h-5 w-5 shrink-0 text-[#C9F72D]" />
             <div>
-              <p className="font-bold">Audio del sistema / pestaña</p>
-              <p className="text-[10px] opacity-75">Spotify, Rekordbox, navegador</p>
+              <p className="text-xs font-bold uppercase tracking-wider">
+                Audio del sistema / pestaña
+              </p>
+              <p className="text-[10px] text-[#EBF1FF]/60">
+                {canSystemAudio
+                  ? 'Spotify, Rekordbox, navegador (PC/Mac)'
+                  : 'Solo disponible en PC/Mac (Chrome/Edge)'}
+              </p>
             </div>
           </button>
 
@@ -209,30 +281,99 @@ export default function DjEmitirPage() {
             type="button"
             disabled={live}
             onClick={() => setSourceMode('line')}
-            className={`flex items-center gap-2.5 rounded-xl border p-3.5 text-left text-xs transition ${
+            className={`flex items-start gap-3 border p-3.5 text-left transition ${
               sourceMode === 'line'
-                ? 'border-[#C9F72D] bg-[#C9F72D]/10 text-[#C9F72D]'
-                : 'border-white/15 text-[#EBF1FF]/70'
+                ? 'border-[#C9F72D] bg-[#C9F72D]/10 text-[#EBF1FF]'
+                : 'border-[#067432]/60 bg-[#030B06] text-[#EBF1FF]/70 hover:border-[#6ABD45]'
             }`}
           >
-            <Mic className="h-4 w-4 shrink-0" />
+            <Mic className="mt-0.5 h-5 w-5 shrink-0 text-[#6ABD45]" />
             <div>
-              <p className="font-bold">Interfaz / Línea DJ</p>
-              <p className="text-[10px] opacity-75">Sin filtros de voz ni compresión</p>
+              <p className="text-xs font-bold uppercase tracking-wider">
+                Interfaz / Línea DJ
+              </p>
+              <p className="text-[10px] text-[#EBF1FF]/60">
+                Mezcladora USB-C o micrófono (PC, tablet y móvil)
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            disabled={live}
+            onClick={() => setSourceMode('file')}
+            className={`flex items-start gap-3 border p-3.5 text-left transition ${
+              sourceMode === 'file'
+                ? 'border-[#C9F72D] bg-[#C9F72D]/10 text-[#EBF1FF]'
+                : 'border-[#067432]/60 bg-[#030B06] text-[#EBF1FF]/70 hover:border-[#6ABD45]'
+            }`}
+          >
+            <FileAudio className="mt-0.5 h-5 w-5 shrink-0 text-[#C9F72D]" />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider">
+                Archivo MP3 / WAV / M4A
+              </p>
+              <p className="text-[10px] text-[#EBF1FF]/60">
+                Carga una pista local desde tu tablet, cel o PC
+              </p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            disabled={live}
+            onClick={() => setSourceMode('beat')}
+            className={`flex items-start gap-3 border p-3.5 text-left transition ${
+              sourceMode === 'beat'
+                ? 'border-[#C9F72D] bg-[#C9F72D]/10 text-[#EBF1FF]'
+                : 'border-[#067432]/60 bg-[#030B06] text-[#EBF1FF]/70 hover:border-[#6ABD45]'
+            }`}
+          >
+            <Waves className="mt-0.5 h-5 w-5 shrink-0 text-[#BD9945]" />
+            <div>
+              <p className="text-xs font-bold uppercase tracking-wider">
+                Beat de prueba (124 BPM)
+              </p>
+              <p className="text-[10px] text-[#EBF1FF]/60">
+                Pulso interno inmediato para probar EKO en 1 clic
+              </p>
             </div>
           </button>
         </div>
 
-        {/* VU Meter + estado NTP */}
-        <div className="rounded-xl border border-[#067432]/60 bg-black/70 p-4 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#EBF1FF]/60">
-            <span className="inline-flex items-center gap-1.5">
-              <Volume2 className="h-3.5 w-3.5 text-[#C9F72D]" />
-              NIVEL DE SEÑAL · NTP RTT {rttMs} ms
-            </span>
-            <span className="font-mono">PAQUETES ENVIADOS: {chunksSent}</span>
+        {/* Selector de archivo cuando sourceMode === 'file' */}
+        {sourceMode === 'file' && (
+          <div className="border border-[#067432] bg-[#030B06] p-3.5 space-y-2">
+            <label className="block text-[10px] font-bold uppercase tracking-widest text-[#6ABD45]">
+              SELECCIONA ARCHIVO DE AUDIO (MP3 / WAV / M4A)
+            </label>
+            <input
+              type="file"
+              accept="audio/*"
+              disabled={live}
+              onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+              className="w-full text-xs text-[#EBF1FF] file:mr-3 file:border file:border-[#6ABD45] file:bg-[#067432]/30 file:px-3 file:py-1.5 file:text-xs file:font-bold file:text-[#C9F72D]"
+            />
+            {selectedFile && (
+              <p className="text-[11px] text-[#C9F72D]">
+                PISTA LISTA: {selectedFile.name}
+              </p>
+            )}
           </div>
-          <div className="h-3 w-full overflow-hidden rounded-full bg-white/10">
+        )}
+
+        {/* Medidor VU */}
+        <div className="border border-[#067432]/70 bg-[#030B06] p-4 space-y-2">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="flex items-center gap-2 font-bold text-[#6ABD45]">
+              <Volume2 className="h-4 w-4" />
+              NIVEL DE SEÑAL · {live ? 'EN VIVO' : 'EN ESPERA'}
+            </span>
+            <span className="font-mono text-[#EBF1FF]/60">
+              PAQUETES: {chunksSent}
+            </span>
+          </div>
+          <div className="h-3 w-full border border-[#067432] bg-black overflow-hidden">
             <div
               className="h-full bg-[#C9F72D] transition-all duration-75"
               style={{ width: `${level}%` }}
@@ -240,25 +381,29 @@ export default function DjEmitirPage() {
           </div>
         </div>
 
-        {error && <p className="text-xs text-[#BD9945]">{error}</p>}
+        {error && (
+          <div className="border border-[#FF4D2E] bg-[#FF4D2E]/15 p-3 text-xs text-[#FF4D2E]">
+            {error}
+          </div>
+        )}
 
         {!live ? (
           <button
             type="button"
             onClick={startBroadcast}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#C9F72D] py-3.5 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.98]"
+            className="deko-btn-primary flex w-full items-center justify-center gap-2 py-3.5 text-sm"
           >
             <Radio className="h-4 w-4" />
-            Iniciar transmisión en vivo a EKO
+            INICIAR TRANSMISIÓN EN VIVO A EKO
           </button>
         ) : (
           <button
             type="button"
             onClick={stopBroadcast}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#FF4D2E] py-3.5 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.98]"
+            className="flex w-full items-center justify-center gap-2 border border-[#FF4D2E] bg-[#FF4D2E] py-3.5 text-sm font-bold uppercase tracking-widest text-black"
           >
             <Square className="h-4 w-4" />
-            Detener transmisión
+            DETENER TRANSMISIÓN EN VIVO
           </button>
         )}
       </section>
