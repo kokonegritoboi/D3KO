@@ -1,6 +1,5 @@
 import { redirect } from 'next/navigation';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { DekoNav } from '@/components/DekoNav';
 import { QrCodeBox } from '@/components/QrCodeBox';
 import {
   BoletoInvitacionesClient,
@@ -84,72 +83,67 @@ export default async function BoletoPage() {
   const puedeInvitar = miembro.rol === 'MIEMBRO' || Boolean(miembro.es_super_admin);
 
   return (
-    <div className="min-h-screen bg-black text-[#EBF1FF]">
-      <DekoNav />
-      <main className="mx-auto max-w-3xl px-4 py-8 space-y-6">
-        <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div className="space-y-1">
-              <div className="flex flex-wrap gap-2">
-                <span className="rounded-full border border-[#6ABD45]/50 px-2.5 py-1 text-[10px] font-bold tracking-widest text-[#6ABD45]">
-                  {miembro.rol}
+    <main className="mx-auto max-w-4xl px-4 py-6 space-y-6">
+      <section className="deko-card deko-bracket p-6">
+        <div className="flex flex-wrap items-start justify-between gap-6">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap gap-2">
+              <span className="rounded border border-[#6ABD45]/60 bg-[#6ABD45]/10 px-2.5 py-0.5 text-[10px] font-bold tracking-widest text-[#6ABD45]">
+                {miembro.rol}
+              </span>
+              {miembro.es_super_admin && (
+                <span className="rounded border border-[#C9F72D]/60 bg-[#C9F72D]/10 px-2.5 py-0.5 text-[10px] font-bold tracking-widest text-[#C9F72D]">
+                  SUPER ADMIN
                 </span>
-                {miembro.es_super_admin && (
-                  <span className="rounded-full border border-[#C9F72D]/60 px-2.5 py-1 text-[10px] font-bold tracking-widest text-[#C9F72D]">
-                    SUPER ADMIN
-                  </span>
-                )}
-              </div>
-              <h1 className="disp pt-2 text-2xl">{miembro.nombre}</h1>
-              <p className="text-xs text-[#EBF1FF]/65">
-                {miembro.instagram || miembro.email}
-              </p>
-              {host && (
-                <p className="text-[11px] text-[#EBF1FF]/55">
-                  Invitado por: <strong className="text-[#EBF1FF]">{host.nombre}</strong>
-                  {host.instagram ? ` (${host.instagram})` : ''}
-                </p>
               )}
             </div>
-
-            {boleto ? (
-              <div className="flex flex-col items-center gap-1.5">
-                <QrCodeBox value={boleto.qr_token} size={132} label={boleto.folio} />
-                <span className="text-[10px] font-bold tracking-widest text-[#6ABD45]">
-                  {boleto.estado_acceso} · {boleto.estado_pago}
-                </span>
-              </div>
-            ) : (
-              <div className="rounded-xl border border-white/15 bg-black p-4 text-center text-xs text-[#EBF1FF]/60">
-                Sin boleto asignado aún para{' '}
-                <strong className="text-[#EBF1FF]">{evento?.nombre || 'el evento activo'}</strong>.
-              </div>
+            <h1 className="disp pt-1 text-2xl sm:text-3xl">{miembro.nombre}</h1>
+            <p className="text-xs text-[#EBF1FF]/65">{miembro.instagram || miembro.email}</p>
+            {host && (
+              <p className="text-[11px] text-[#EBF1FF]/55">
+                Invitado por: <strong className="text-[#EBF1FF]">{host.nombre}</strong>
+                {host.instagram ? ` (${host.instagram})` : ''}
+              </p>
             )}
           </div>
 
-          <div className="mt-6 border-t border-white/10 pt-4">
-            <div className="flex items-center justify-between text-[11px]">
-              <span className="text-[#EBF1FF]/70">
-                Asistencias reales para rango MIEMBRO ({asistencias}/{metaAsistencias})
+          {boleto ? (
+            <div className="flex flex-col items-center gap-1.5">
+              <QrCodeBox value={boleto.qr_token} size={148} label={boleto.folio} />
+              <span className="text-[10px] font-bold tracking-widest text-[#6ABD45]">
+                {boleto.estado_acceso} · {boleto.estado_pago}
               </span>
-              <span className="font-bold text-[#6ABD45]">{progreso}%</span>
             </div>
-            <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
-              <div className="h-full bg-[#6ABD45]" style={{ width: `${progreso}%` }} />
+          ) : (
+            <div className="rounded-xl border border-[#067432] bg-black p-4 text-center text-xs text-[#EBF1FF]/60">
+              Sin boleto asignado aún para{' '}
+              <strong className="text-[#EBF1FF]">{evento?.nombre || 'el evento activo'}</strong>.
             </div>
-          </div>
-        </section>
+          )}
+        </div>
 
-        {evento && (
-          <BoletoInvitacionesClient
-            eventoId={evento.id}
-            maxInvitaciones={evento.max_invitaciones_por_miembro}
-            esSuperAdmin={Boolean(miembro.es_super_admin)}
-            puedeInvitar={puedeInvitar}
-            initialLinks={initialLinks}
-          />
-        )}
-      </main>
-    </div>
+        <div className="mt-6 border-t border-[#067432]/40 pt-4">
+          <div className="flex items-center justify-between text-[11px]">
+            <span className="text-[#EBF1FF]/70">
+              Asistencias reales para rango MIEMBRO ({asistencias}/{metaAsistencias})
+            </span>
+            <span className="font-bold text-[#6ABD45]">{progreso}%</span>
+          </div>
+          <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-white/10">
+            <div className="h-full bg-[#6ABD45]" style={{ width: `${progreso}%` }} />
+          </div>
+        </div>
+      </section>
+
+      {evento && (
+        <BoletoInvitacionesClient
+          eventoId={evento.id}
+          maxInvitaciones={evento.max_invitaciones_por_miembro}
+          esSuperAdmin={Boolean(miembro.es_super_admin)}
+          puedeInvitar={puedeInvitar}
+          initialLinks={initialLinks}
+        />
+      )}
+    </main>
   );
 }

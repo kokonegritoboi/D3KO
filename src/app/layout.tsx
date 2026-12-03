@@ -1,17 +1,23 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { EkoAudioProvider } from '@/components/EkoAudioProvider';
+import { DekoNav } from '@/components/DekoNav';
 
 export const metadata: Metadata = {
-  title: 'D3KO — Club Privado & EKO',
-  description: 'Acceso por invitación, boletos QR, operación de barra/mesas y módulo EKO sin pantallas.',
+  title: 'D3KO — Club Privado, Barra & EKO',
+  description: 'Pedidos desde tu celular, boletos QR, operación por rol, módulo EKO y cartas VAS.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="es">
-      <body className="min-h-screen bg-black text-[#EBF1FF] antialiased">
-        <EkoAudioProvider>{children}</EkoAudioProvider>
+      <body className="min-h-[100dvh] bg-black text-[#EBF1FF] antialiased">
+        <EkoAudioProvider>
+          <DekoNav />
+          <div className="min-h-[100dvh] pb-24 transition-all duration-200 md:pb-8 md:pl-[var(--deko-sidebar-w,228px)]">
+            {children}
+          </div>
+        </EkoAudioProvider>
       </body>
     </html>
   );
