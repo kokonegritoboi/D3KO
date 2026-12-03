@@ -3,7 +3,6 @@
 import { Suspense, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { DekoNav } from '@/components/DekoNav';
 import { PasswordStrengthMeter, evaluatePassword } from '@/components/PasswordStrengthMeter';
 import { Eye, EyeOff, KeyRound, ShieldCheck, Ticket } from 'lucide-react';
 
@@ -117,7 +116,7 @@ function LoginForm() {
         return;
       }
     }
-    router.push('/boleto');
+    router.push('/');
     router.refresh();
   }
 
@@ -203,8 +202,8 @@ function LoginForm() {
   }
 
   return (
-    <main className="mx-auto max-w-md px-4 py-12">
-      <section className="rounded-2xl border border-white/15 bg-white/[0.03] p-6 space-y-5">
+    <main className="mx-auto max-w-md px-4 py-10">
+      <section className="deko-card deko-bracket p-6 space-y-5">
         <header className="space-y-1">
           <div className="flex items-center gap-2 text-[#6ABD45]">
             {staffToken ? (
@@ -214,7 +213,7 @@ function LoginForm() {
             ) : (
               <KeyRound className="h-4 w-4" />
             )}
-            <span className="text-[10px] font-bold tracking-[0.2em]">D3KO // ACCESO</span>
+            <span className="text-[10px] font-bold tracking-[0.2em]">[ D3KO // ACCESO ]</span>
           </div>
           <h1 className="disp text-2xl">
             {mode === 'login' && 'INICIAR SESIÓN'}
@@ -289,11 +288,7 @@ function LoginForm() {
                 minLength={mode === 'signup' ? 8 : 6}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={
-                  mode === 'signup'
-                    ? 'Contraseña (mín. 8 caracteres)'
-                    : 'Contraseña'
-                }
+                placeholder={mode === 'signup' ? 'Contraseña (mín. 8 caracteres)' : 'Contraseña'}
                 className="w-full rounded-xl border border-white/20 bg-black px-3 py-2.5 pr-10 text-xs outline-none focus:border-[#6ABD45]"
               />
               <button
@@ -393,11 +388,8 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <div className="min-h-screen bg-black text-[#EBF1FF]">
-      <DekoNav />
-      <Suspense fallback={<div className="p-12 text-center text-xs text-[#EBF1FF]/50">Cargando acceso...</div>}>
-        <LoginForm />
-      </Suspense>
-    </div>
+    <Suspense fallback={<div className="p-12 text-center text-xs text-[#EBF1FF]/50">Cargando acceso...</div>}>
+      <LoginForm />
+    </Suspense>
   );
 }
