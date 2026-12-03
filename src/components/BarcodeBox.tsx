@@ -4,24 +4,26 @@ import { useEffect, useRef, useState } from 'react';
 import JsBarcode from 'jsbarcode';
 
 /**
- * Código de barras Code 128 con imagen de fondo intercambiable (`backgroundImage`, por defecto `/barcode-bg.svg`).
- * - Dibuja el arte de fondo en Canvas con zona de silencio lateral clara para lectura rápida.
- * - Aplica un velo claro semitransparente calibrado en la franja de barras para que el arte
- *   se vea a través de los espacios sin perder el contraste ni el ancho exacto de cada barra Code 128.
+ * Código de barras Code 128 de D3KO:
+ * - Uso interno (`shareable = false`, por defecto): barras negras limpias sobre fondo sólido #EBF1FF (sin diseño de fondo) para canje rápido en barra.
+ * - Uso compartible (`shareable = true`): superpone las barras Code 128 sobre `backgroundImage` (por defecto `/barcode-bg.svg`) con velo claro calibrado.
  */
 export function BarcodeBox({
   value,
   caption,
   label,
+  shareable = false,
   backgroundImage = '/barcode-bg.svg',
   veilOpacity = 0.62,
 }: {
   value: string;
   caption?: string;
   label?: string;
-  /** Ruta o URL de la imagen de fondo del código de barras (reemplaza `/barcode-bg.svg` cuando tengas tu diseño final). */
+  /** Solo activar en códigos de barras compartibles. En canjes/retiros internos va en false para lectura limpia sin diseño. */
+  shareable?: boolean;
+  /** Ruta o URL de la imagen de fondo (usada únicamente cuando `shareable = true`). */
   backgroundImage?: string | null;
-  /** Opacidad del velo claro detrás de las barras (0.35–0.88). Más alto = más fácil de escanear en luz baja. */
+  /** Opacidad del velo claro detrás de las barras cuando `shareable = true`. */
   veilOpacity?: number;
 }) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -58,7 +60,7 @@ export function BarcodeBox({
         ctx.fillStyle = '#EBF1FF';
         ctx.fillRect(0, 0, w, h);
 
-        if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
+        if (shareable && bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
           const scale = Math.max(w / bgImg.naturalWidth, h / bgImg.naturalHeight);
           const dw = bgImg.naturalWidth * scale;
           const dh = bgImg.naturalHeight * scale;
@@ -79,7 +81,7 @@ export function BarcodeBox({
       }
     };
 
-    if (!backgroundImage) {
+    if (!shareable || !backgroundImage) {
       drawBarcode(null);
       return () => {
         cancelled = true;
@@ -95,7 +97,7 @@ export function BarcodeBox({
     return () => {
       cancelled = true;
     };
-  }, [value, backgroundImage, veilOpacity]);
+  }, [value, shareable, backgroundImage, veilOpacity]);
 
   return (
     <div className="inline-flex w-full max-w-xs flex-col items-center gap-1.5 border-2 border-[#067432] bg-[#020804] p-2.5">

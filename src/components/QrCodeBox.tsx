@@ -4,12 +4,9 @@ import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 
 /**
- * Renderizador QR con imagen de fondo basado en el algoritmo de HughChen/qr_image:
- * - Genera matriz QR con corrección de errores Nivel H (30%).
- * - Dibuja la imagen de fondo (reemplazable vía `backgroundImage`, por defecto `/qr-bg.svg`).
- * - Mantiene los 3 patrones de posición (esquinas 7x7 + separador) a tamaño completo (100%)
- *   para escaneo instantáneo, y dibuja los bits de datos como micro-cuadrados centrados
- *   (`bitSize`%, por defecto 34%) revelando el diseño de fondo sin perder lectura.
+ * Renderizador QR de D3KO:
+ * - Uso interno (`shareable = false`, por defecto): QR limpio de alto contraste (100% módulos sólidos sobre #EBF1FF, sin diseño de fondo) para escaneo instantáneo en puerta/barra.
+ * - Uso compartible (`shareable = true`, ej. invitaciones): aplica el algoritmo de HughChen/qr_image con imagen de fondo intercambiable (`backgroundImage`, por defecto `/qr-bg.svg`).
  */
 function isFinderOrSeparator(row: number, col: number, count: number): boolean {
   const inTopLeft = row <= 7 && col <= 7;
@@ -22,6 +19,7 @@ export function QrCodeBox({
   value,
   size = 188,
   label,
+  shareable = false,
   backgroundImage = '/qr-bg.svg',
   bitSize = 34,
   quietZone = 2,
@@ -29,9 +27,11 @@ export function QrCodeBox({
   value: string;
   size?: number;
   label?: string;
-  /** Ruta o URL de la imagen de fondo del QR (cámbiala por cualquier PNG/JPG/SVG cuando tengas el diseño final) */
+  /** Solo activar en QRs pensados para compartirse (ej. invitaciones). En QRs internos va en false para lectura limpia sin diseño. */
+  shareable?: boolean;
+  /** Ruta o URL de la imagen de fondo (usada únicamente cuando `shareable = true`). */
   backgroundImage?: string | null;
-  /** Porcentaje del módulo para cada bit de datos (10-100). 30-36 equilibra visibilidad del fondo y lectura rápida. */
+  /** Porcentaje del módulo para bits de datos cuando `shareable = true` (18-100). */
   bitSize?: number;
   /** Borde de zona de silencio en módulos alrededor del QR. */
   quietZone?: number;
@@ -46,7 +46,7 @@ export function QrCodeBox({
     const drawQr = (bgImg: HTMLImageElement | null) => {
       if (cancelled || !canvasRef.current) return;
       try {
-        const qr = QRCode.create(value, { errorCorrectionLevel: 'H' });
+        const qr = QRCode.create(value, { errorCorrectionLevel: shareable ? 'H' : 'M' });
         const count = qr.modules.size;
         const data = qr.modules.data;
 
@@ -60,24 +60,22 @@ export function QrCodeBox({
         const ctx = canvas.getContext('2d');
         if (!ctx) return;
 
-        // Fondo base claro en zona de silencio para contraste garantizado en club oscuro
         ctx.fillStyle = '#EBF1FF';
         ctx.fillRect(0, 0, canvasPx, canvasPx);
 
         const qrOffset = quietZone * bitLength;
         const qrDrawSize = count * bitLength;
 
-        // Dibujar imagen de fondo en el área activa del QR (recorte cuadrado centrado)
-        if (bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
+        const useBg = Boolean(shareable && bgImg && bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0);
+        if (useBg && bgImg) {
           const minSide = Math.min(bgImg.naturalWidth, bgImg.naturalHeight);
           const sx = (bgImg.naturalWidth - minSide) / 2;
           const sy = (bgImg.naturalHeight - minSide) / 2;
           ctx.drawImage(bgImg, sx, sy, minSide, minSide, qrOffset, qrOffset, qrDrawSize, qrDrawSize);
         }
 
-        // Ratio de radio (0.05 a 0.5) siguiendo HughChen/qr_image: radiusRatio = bitSize / 200
         const clampedBitSize = Math.max(18, Math.min(100, bitSize));
-        const dataRadiusRatio = clampedBitSize / 200;
+        const dataRadiusRatio = useBg ? clampedBitSize / 200 : 0.5;
 
         for (let row = 0; row < count; row++) {
           for (let col = 0; col < count; col++) {
@@ -87,13 +85,13 @@ export function QrCodeBox({
             const xCenter = bitLength * (col + quietZone + 0.5);
             const yCenter = bitLength * (row + quietZone + 0.5);
 
-            ctx.fillStyle = isDark ? '#000000' : '#FFFFFF';
-            ctx.fillRect(
-              xCenter - radius,
-              yCenter - radius,
-              radius * 2,
-              radius * 2
-            );
+            if (!useBg) {
+              if (!isDark) continue;
+              ctx.fillStyle = '#000000';
+            } else {
+              ctx.fillStyle = isDark ? '#000000' : '#FFFFFF';
+            }
+            ctx.fillRect(xCenter - radius, yCenter - radius, radius * 2, radius * 2);
           }
         }
 
@@ -103,7 +101,7 @@ export function QrCodeBox({
       }
     };
 
-    if (!backgroundImage) {
+    if (!shareable || !backgroundImage) {
       drawQr(null);
       return () => {
         cancelled = true;
@@ -119,7 +117,7 @@ export function QrCodeBox({
     return () => {
       cancelled = true;
     };
-  }, [value, backgroundImage, bitSize, quietZone]);
+  }, [value, shareable, backgroundImage, bitSize, quietZone]);
 
   return (
     <div className="inline-flex flex-col items-center gap-2 border-2 border-[#067432] bg-[#020804] p-2.5">

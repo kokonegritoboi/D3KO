@@ -213,7 +213,7 @@ export function BoletoInvitacionesClient({
 
                 {isOpen && !l.usado && !l.revocado && (
                   <div className="pt-2">
-                    <QrCodeBox value={inviteUrl} size={168} label={`INV · ${l.codigo.slice(0, 8)}`} />
+                    <QrCodeBox value={inviteUrl} size={168} label={`INV · ${l.codigo.slice(0, 8)}`} shareable />
                   </div>
                 )}
               </div>
