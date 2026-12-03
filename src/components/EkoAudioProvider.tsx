@@ -11,6 +11,12 @@ import {
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import {
+  calibrateEkoClock,
+  computeSyncPlaybackRate,
+  getAudioOutputLatencySec,
+  getServerNow,
+} from '@/lib/eko-sync';
 import { Headphones, Pause, Play } from 'lucide-react';
 
 export type AudioStatus =
@@ -31,10 +37,16 @@ interface EkoContextValue {
   reconexiones: number;
   segundosTotales: number;
   tickets: number;
+  syncRttMs: number;
+  btLatencyMs: number;
+  manualNudgeMs: number;
   toggleAudio: () => Promise<void>;
   forzarReconexion: () => Promise<void>;
   refreshSession: () => Promise<void>;
   setTicketsLocal: (n: number) => void;
+  adjustSyncNudge: (deltaMs: number) => void;
+  resetSyncNudge: () => void;
+  recalibrateSync: () => Promise<void>;
 }
 
 const EkoContext = createContext<EkoContextValue | null>(null);
@@ -60,8 +72,17 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   const [segundosPendientes, setSegundosPendientes] = useState(0);
   const [tickets, setTickets] = useState(0);
 
+  // Estado de sincronización de baja latencia (NTP + compensación Bluetooth + ajuste fino)
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [syncRttMs, setSyncRttMs] = useState(0);
+  const [btLatencyMs, setBtLatencyMs] = useState(0);
+  const [manualNudgeMs, setManualNudgeMs] = useState(0);
+
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const webAudioRef = useRef<{ ctx: AudioContext; osc: OscillatorNode; gain: GainNode } | null>(null);
+  const syncAudioCtxRef = useRef<AudioContext | null>(null);
+  const syncBufferCacheRef = useRef<Map<string, AudioBuffer>>(new Map());
+  const syncSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const startedAtRef = useRef<number | null>(null);
   const unsyncedDeltaRef = useRef<number>(0);
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -73,6 +94,70 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   const chunkQueueRef = useRef<Uint8Array[]>([]);
   const djInitializedRef = useRef(false);
   const [djLive, setDjLive] = useState(false);
+
+  const syncRefs = useRef({ clockOffsetMs, btLatencyMs, manualNudgeMs });
+  syncRefs.current = { clockOffsetMs, btLatencyMs, manualNudgeMs };
+
+  const recalibrateSync = useCallback(async () => {
+    const cal = await calibrateEkoClock(5);
+    setClockOffsetMs(cal.offsetMs);
+    setSyncRttMs(cal.rttMs);
+    if (syncAudioCtxRef.current) {
+      setBtLatencyMs(Math.round(getAudioOutputLatencySec(syncAudioCtxRef.current) * 1000));
+    }
+  }, []);
+
+  useEffect(() => {
+    recalibrateSync();
+  }, [recalibrateSync]);
+
+  const alignLiveEdge = useCallback(() => {
+    const audio = audioRef.current;
+    if (!audio || audio.paused || audio.buffered.length === 0) return;
+    const liveEnd = audio.buffered.end(audio.buffered.length - 1);
+    const btSec = syncRefs.current.btLatencyMs / 1000;
+    const nudgeSec = syncRefs.current.manualNudgeMs / 1000;
+    // Objetivo: mantener un colchón mínimo (0.18s) compensando Bluetooth y ajuste manual
+    const targetTime = Math.max(0, liveEnd - 0.18 + btSec + nudgeSec);
+    const driftSec = targetTime - audio.currentTime;
+
+    if (Math.abs(driftSec) > 0.38) {
+      audio.currentTime = Math.min(liveEnd - 0.04, targetTime);
+      audio.playbackRate = 1.0;
+    } else {
+      audio.playbackRate = computeSyncPlaybackRate(driftSec);
+    }
+  }, []);
+
+  const adjustSyncNudge = useCallback(
+    (deltaMs: number) => {
+      setManualNudgeMs((prev) => {
+        const next = Math.max(-400, Math.min(400, prev + deltaMs));
+        syncRefs.current.manualNudgeMs = next;
+        return next;
+      });
+      alignLiveEdge();
+    },
+    [alignLiveEdge]
+  );
+
+  const resetSyncNudge = useCallback(() => {
+    setManualNudgeMs(0);
+    syncRefs.current.manualNudgeMs = 0;
+    alignLiveEdge();
+  }, [alignLiveEdge]);
+
+  const stopScheduledTrack = useCallback(() => {
+    if (syncSourceRef.current) {
+      try {
+        syncSourceRef.current.stop();
+        syncSourceRef.current.disconnect();
+      } catch {
+        // ignore
+      }
+      syncSourceRef.current = null;
+    }
+  }, []);
 
   const refreshSession = useCallback(async () => {
     const { data: ev } = await supabase
@@ -150,6 +235,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === 'visible' && startedAtRef.current) {
         const diff = Math.floor((Date.now() - startedAtRef.current) / 1000);
         setSegundosPendientes(unsyncedDeltaRef.current + diff);
+        alignLiveEdge();
       }
     };
     document.addEventListener('visibilitychange', onVis);
@@ -159,7 +245,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       clearInterval(sync);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [enPista, flushProgress]);
+  }, [enPista, flushProgress, alignLiveEdge]);
 
   const stopTestTone = useCallback(() => {
     if (webAudioRef.current) {
@@ -177,10 +263,11 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     stopTestTone();
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     const ctx = new AudioCtx();
+    setBtLatencyMs(Math.round(getAudioOutputLatencySec(ctx) * 1000));
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
     osc.type = 'sine';
-    osc.frequency.value = 110; // tono ambiente suave para validar audio móvil
+    osc.frequency.value = 110;
     gain.gain.value = 0.04;
     osc.connect(gain);
     gain.connect(ctx.destination);
@@ -229,6 +316,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       supabase.removeChannel(djChannelRef.current);
       djChannelRef.current = null;
     }
+    stopScheduledTrack();
     chunkQueueRef.current = [];
     djInitializedRef.current = false;
     sourceBufferRef.current = null;
@@ -243,9 +331,9 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       mediaSourceRef.current = null;
     }
     setDjLive(false);
-  }, [supabase]);
+  }, [supabase, stopScheduledTrack]);
 
-  // Escucha transmisión en vivo de cabina DJ (/dj/emitir) vía Supabase Realtime Broadcast
+  // Escucha transmisión en vivo de cabina DJ (/dj/emitir) y eventos sincronizados por NTP
   useEffect(() => {
     if (!enPista) {
       stopDjReceiver();
@@ -279,6 +367,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       if (!audio) return;
 
       stopTestTone();
+      stopScheduledTrack();
       const ms = new MediaSource();
       mediaSourceRef.current = ms;
       audio.src = URL.createObjectURL(ms);
@@ -286,7 +375,10 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         try {
           const sb = ms.addSourceBuffer(mimeType);
           sourceBufferRef.current = sb;
-          sb.addEventListener('updateend', flushQueue);
+          sb.addEventListener('updateend', () => {
+            flushQueue();
+            alignLiveEdge();
+          });
           flushQueue();
           audio.play().catch(() => {});
           setAudioStatus('EN_VIVO');
@@ -311,7 +403,62 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       chunkQueueRef.current.push(decodeB64(payload.b64));
       flushQueue();
     });
+
+    // Soporte para reproducción sincronizada por timestamp futuro (pistas precargadas / comercial)
+    ch.on('broadcast', { event: 'sync-play-at' }, async ({ payload }) => {
+      if (!enPistaRef.current || !payload?.audioUrl || !payload?.startAtServerMs) return;
+      try {
+        stopTestTone();
+        stopScheduledTrack();
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+        if (!syncAudioCtxRef.current) {
+          syncAudioCtxRef.current = new AudioCtx();
+        }
+        const ctx = syncAudioCtxRef.current;
+        await ctx.resume();
+
+        const url = String(payload.audioUrl);
+        let buf = syncBufferCacheRef.current.get(url);
+        if (!buf) {
+          const res = await fetch(url, { cache: 'force-cache' });
+          if (!res.ok) return;
+          buf = await ctx.decodeAudioData(await res.arrayBuffer());
+          syncBufferCacheRef.current.set(url, buf);
+        }
+
+        const outLatency = getAudioOutputLatencySec(ctx);
+        setBtLatencyMs(Math.round(outLatency * 1000));
+        const nowServer = getServerNow(syncRefs.current.clockOffsetMs);
+        const mediaOffsetSec = Number(payload.mediaOffsetSec || 0);
+        const nudgeSec = syncRefs.current.manualNudgeMs / 1000;
+        const delaySec = (Number(payload.startAtServerMs) - nowServer) / 1000 - outLatency - nudgeSec;
+
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.connect(ctx.destination);
+        syncSourceRef.current = src;
+
+        if (delaySec >= 0) {
+          src.start(ctx.currentTime + delaySec, Math.max(0, Math.min(buf.duration - 0.05, mediaOffsetSec)));
+        } else {
+          const elapsed = mediaOffsetSec + Math.abs(delaySec);
+          if (elapsed < buf.duration) {
+            src.start(0, elapsed);
+          }
+        }
+        setDjLive(true);
+        setAudioStatus('EN_VIVO');
+      } catch {
+        // ignore
+      }
+    });
+
+    ch.on('broadcast', { event: 'sync-pause' }, () => {
+      stopScheduledTrack();
+    });
+
     ch.on('broadcast', { event: 'dj-stop' }, () => {
+      stopScheduledTrack();
       setDjLive(false);
     });
     ch.subscribe();
@@ -320,7 +467,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     return () => {
       stopDjReceiver();
     };
-  }, [enPista, supabase, stopTestTone, stopDjReceiver]);
+  }, [enPista, supabase, stopTestTone, stopDjReceiver, stopScheduledTrack, alignLiveEdge]);
 
   const toggleAudio = useCallback(async () => {
     if (enPista) {
@@ -333,8 +480,21 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       audioRef.current?.pause();
       stopTestTone();
+      stopScheduledTrack();
       await flushProgress();
       return;
+    }
+
+    // Desbloquea AudioContext en el toque humano para medir outputLatency Bluetooth y habilitar sync-play-at
+    try {
+      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      if (!syncAudioCtxRef.current) {
+        syncAudioCtxRef.current = new AudioCtx();
+      }
+      await syncAudioCtxRef.current.resume();
+      setBtLatencyMs(Math.round(getAudioOutputLatencySec(syncAudioCtxRef.current) * 1000));
+    } catch {
+      // ignore
     }
 
     setEnPista(true);
@@ -351,12 +511,14 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         if (enPistaRef.current) toggleAudio();
       });
     }
-  }, [enPista, stopTestTone, flushProgress, startStream]);
+  }, [enPista, stopTestTone, stopScheduledTrack, flushProgress, startStream]);
 
   const forzarReconexion = useCallback(async () => {
     setReconexiones((r) => r + 1);
+    await recalibrateSync();
     await startStream();
-  }, [startStream]);
+    alignLiveEdge();
+  }, [recalibrateSync, startStream, alignLiveEdge]);
 
   const segundosTotales = segundosBase + segundosPendientes;
   const mm = String(Math.floor(segundosTotales / 60)).padStart(2, '0');
@@ -374,18 +536,26 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         reconexiones,
         segundosTotales,
         tickets,
+        syncRttMs,
+        btLatencyMs,
+        manualNudgeMs,
         toggleAudio,
         forzarReconexion,
         refreshSession,
         setTicketsLocal: setTickets,
+        adjustSyncNudge,
+        resetSyncNudge,
+        recalibrateSync,
       }}
     >
-      {/* Elemento de audio global persistente entre /eko y /pedir */}
       <audio
         ref={audioRef}
         playsInline
         preload="none"
-        onPlaying={() => setAudioStatus('EN_VIVO')}
+        onPlaying={() => {
+          setAudioStatus('EN_VIVO');
+          alignLiveEdge();
+        }}
         onWaiting={() => enPistaRef.current && setAudioStatus('RECONECTANDO')}
         onStalled={scheduleReconnect}
         onError={scheduleReconnect}
@@ -394,12 +564,11 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
 
       {children}
 
-      {/* Mini barra flotante cuando el usuario navega a /pedir u otra vista con EKO activo */}
       {enPista && pathname !== '/eko' && (
         <div className="fixed bottom-24 md:bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#C9F72D]/60 bg-black/95 px-4 py-2 text-xs text-[#EBF1FF] shadow-lg backdrop-blur">
           <Headphones className="h-4 w-4 text-[#C9F72D]" />
           <span className="font-bold text-[#C9F72D]">EKO {mm}:{ss}</span>
-          <span className="text-[10px] text-[#EBF1FF]/60">{djLive ? "DJ EN VIVO" : audioStatus}</span>
+          <span className="text-[10px] text-[#EBF1FF]/60">{djLive ? 'DJ EN VIVO' : audioStatus}</span>
           <button
             type="button"
             onClick={toggleAudio}

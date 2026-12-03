@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { calibrateEkoClock, getServerNow } from '@/lib/eko-sync';
 import { Mic, MonitorSpeaker, Radio, Square, Volume2 } from 'lucide-react';
 
 export default function DjEmitirPage() {
@@ -11,6 +12,8 @@ export default function DjEmitirPage() {
   const [level, setLevel] = useState(0);
   const [chunksSent, setChunksSent] = useState(0);
   const [error, setError] = useState<string | null>(null);
+  const [clockOffsetMs, setClockOffsetMs] = useState(0);
+  const [rttMs, setRttMs] = useState(0);
 
   const streamRef = useRef<MediaStream | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -18,6 +21,16 @@ export default function DjEmitirPage() {
   const rafRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const initB64Ref = useRef<string | null>(null);
+  const seqRef = useRef<number>(0);
+  const clockOffsetRef = useRef<number>(0);
+  clockOffsetRef.current = clockOffsetMs;
+
+  useEffect(() => {
+    calibrateEkoClock(5).then(({ offsetMs, rttMs: rtt }) => {
+      setClockOffsetMs(offsetMs);
+      setRttMs(rtt);
+    });
+  }, []);
 
   function stopBroadcast() {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
@@ -28,11 +41,16 @@ export default function DjEmitirPage() {
     audioCtxRef.current?.close().catch(() => {});
     audioCtxRef.current = null;
     if (channelRef.current) {
-      channelRef.current.send({ type: 'broadcast', event: 'dj-stop', payload: { ts: Date.now() } });
+      channelRef.current.send({
+        type: 'broadcast',
+        event: 'dj-stop',
+        payload: { ts: Date.now(), serverTs: getServerNow(clockOffsetRef.current) },
+      });
       supabase.removeChannel(channelRef.current);
       channelRef.current = null;
     }
     initB64Ref.current = null;
+    seqRef.current = 0;
     setLive(false);
     setLevel(0);
   }
@@ -40,6 +58,11 @@ export default function DjEmitirPage() {
   async function startBroadcast() {
     setError(null);
     try {
+      const cal = await calibrateEkoClock(5);
+      setClockOffsetMs(cal.offsetMs);
+      setRttMs(cal.rttMs);
+      clockOffsetRef.current = cal.offsetMs;
+
       let mediaStream: MediaStream;
       if (sourceMode === 'system') {
         const display = await navigator.mediaDevices.getDisplayMedia({
@@ -108,15 +131,25 @@ export default function DjEmitirPage() {
         const b64 = btoa(bin);
         const isFirst = !initB64Ref.current;
         if (isFirst) initB64Ref.current = b64;
+        seqRef.current += 1;
         channelRef.current.send({
           type: 'broadcast',
           event: 'audio-chunk',
-          payload: { mimeType, b64, initB64: isFirst ? null : initB64Ref.current, isFirst, ts: Date.now() },
+          payload: {
+            mimeType,
+            b64,
+            initB64: isFirst ? null : initB64Ref.current,
+            isFirst,
+            seq: seqRef.current,
+            ts: Date.now(),
+            serverTs: getServerNow(clockOffsetRef.current),
+          },
         });
         setChunksSent((c) => c + 1);
       };
 
-      rec.start(1200);
+      // Chunks de 600ms para reducir la latencia percibida a la mitad
+      rec.start(600);
       setLive(true);
     } catch (err: unknown) {
       stopBroadcast();
@@ -140,7 +173,7 @@ export default function DjEmitirPage() {
             <h1 className="disp mt-1 text-2xl">TRANSMISOR DIRECTO A EKO</h1>
             <p className="mt-1 text-xs text-[#EBF1FF]/70">
               Envía el audio que suena en tu dispositivo o mezcladora directo a los asistentes
-              conectados en EKO.
+              conectados en EKO con marca de tiempo NTP sincronizada.
             </p>
           </div>
           <span
@@ -190,12 +223,12 @@ export default function DjEmitirPage() {
           </button>
         </div>
 
-        {/* VU Meter en tiempo real */}
+        {/* VU Meter + estado NTP */}
         <div className="rounded-xl border border-[#067432]/60 bg-black/70 p-4 space-y-2">
-          <div className="flex items-center justify-between text-[10px] text-[#EBF1FF]/60">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#EBF1FF]/60">
             <span className="inline-flex items-center gap-1.5">
               <Volume2 className="h-3.5 w-3.5 text-[#C9F72D]" />
-              NIVEL DE SEÑAL
+              NIVEL DE SEÑAL · NTP RTT {rttMs} ms
             </span>
             <span className="font-mono">PAQUETES ENVIADOS: {chunksSent}</span>
           </div>

@@ -33,9 +33,14 @@ export default function EkoPage() {
     reconexiones,
     segundosTotales,
     tickets,
+    syncRttMs,
+    btLatencyMs,
+    manualNudgeMs,
     toggleAudio,
     forzarReconexion,
     setTicketsLocal,
+    adjustSyncNudge,
+    resetSyncNudge,
   } = useEkoAudio();
 
   const [premios, setPremios] = useState<PremioRow[]>([]);
@@ -138,7 +143,7 @@ export default function EkoPage() {
           </button>
         </div>
 
-        <div className="rounded-xl border border-[#067432]/60 bg-black/70 p-3.5 text-[11px] space-y-1.5">
+        <div className="rounded-xl border border-[#067432]/60 bg-black/70 p-3.5 text-[11px] space-y-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-bold text-[#C9F72D]">
               <Radio className="h-3.5 w-3.5" />
@@ -151,7 +156,7 @@ export default function EkoPage() {
                 className="inline-flex items-center gap-1 rounded-lg border border-white/20 px-2.5 py-0.5 text-[10px] hover:bg-white/10"
               >
                 <RefreshCw className="h-3 w-3" />
-                Probar reconexión
+                Resincronizar
               </button>
             )}
           </div>
@@ -160,8 +165,35 @@ export default function EkoPage() {
             <strong>
               {streamUrl ? 'Stream DJ configurado' : 'Señal en vivo / tono de prueba'}
             </strong>{' '}
-            · Reconexiones: <strong>{reconexiones}</strong>
+            · Reconexiones: <strong>{reconexiones}</strong> · NTP RTT:{' '}
+            <strong>{syncRttMs} ms</strong> · BT comp: <strong>{btLatencyMs} ms</strong>
           </p>
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="text-[10px] text-[#EBF1FF]/55">
+              Ajuste fino ({manualNudgeMs >= 0 ? `+${manualNudgeMs}` : manualNudgeMs} ms):
+            </span>
+            <button
+              type="button"
+              onClick={() => adjustSyncNudge(-50)}
+              className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] hover:bg-white/10"
+            >
+              −50 ms
+            </button>
+            <button
+              type="button"
+              onClick={resetSyncNudge}
+              className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] hover:bg-white/10"
+            >
+              0 ms
+            </button>
+            <button
+              type="button"
+              onClick={() => adjustSyncNudge(50)}
+              className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] hover:bg-white/10"
+            >
+              +50 ms
+            </button>
+          </div>
           {audioError && <p className="text-[#BD9945]">{audioError}</p>}
         </div>
       </section>
