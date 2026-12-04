@@ -1,6 +1,6 @@
 import { redirect } from 'next/navigation';
 import { createServerSupabase } from '@/lib/supabase/server';
-import { QrCodeBox } from '@/components/QrCodeBox';
+import { PerfilQrClient } from '@/components/PerfilQrClient';
 import {
   BoletoInvitacionesClient,
   type InvitacionLinkItem,
@@ -17,7 +17,7 @@ export default async function BoletoPage() {
   const [{ data: miembro }, { data: evento }] = await Promise.all([
     supabase
       .from('miembros')
-      .select('id, nombre, email, instagram, rol, es_super_admin, asistencias_reales_count, invitado_por_id')
+      .select('id, nombre, email, instagram, rol, es_super_admin, asistencias_reales_count, invitado_por_id, qr_bg_url')
       .eq('auth_user_id', user.id)
       .maybeSingle(),
     supabase
@@ -108,12 +108,15 @@ export default async function BoletoPage() {
           </div>
 
           {boleto ? (
-            <div className="flex flex-col items-center gap-1.5">
-              <QrCodeBox value={boleto.qr_token} size={148} label={boleto.folio} />
-              <span className="text-[10px] font-bold tracking-widest text-[#6ABD45]">
-                {boleto.estado_acceso} · {boleto.estado_pago}
-              </span>
-            </div>
+            <PerfilQrClient
+              authUserId={user.id}
+              miembroId={miembro.id}
+              qrToken={boleto.qr_token}
+              folio={boleto.folio}
+              estadoAcceso={boleto.estado_acceso}
+              estadoPago={boleto.estado_pago}
+              initialQrBgUrl={miembro.qr_bg_url ?? null}
+            />
           ) : (
             <div className="rounded-xl border border-[#067432] bg-black p-4 text-center text-xs text-[#EBF1FF]/60">
               Sin boleto asignado aún para{' '}
