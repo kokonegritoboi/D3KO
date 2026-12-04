@@ -66,6 +66,13 @@ function base64ToFloat32(b64: string): Float32Array {
   for (let i = 0; i < int16.length; i++) {
     float32[i] = int16[i] / 32768;
   }
+  // Micro fade-in/out de 4 ms (96 muestras a 24kHz) para eliminar clics/glitches entre paquetes
+  const fade = Math.min(96, Math.floor(float32.length / 8));
+  for (let i = 0; i < fade; i++) {
+    const g = i / fade;
+    float32[i] *= g;
+    float32[float32.length - 1 - i] *= g;
+  }
   return float32;
 }
 
@@ -90,10 +97,14 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   const [manualNudgeMs, setManualNudgeMs] = useState(0);
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const bgAudioRef = useRef<HTMLAudioElement | null>(null);
   const syncAudioCtxRef = useRef<AudioContext | null>(null);
+  const mediaDestRef = useRef<MediaStreamAudioDestinationNode | null>(null);
   const syncBufferCacheRef = useRef<Map<string, AudioBuffer>>(new Map());
   const syncSourceRef = useRef<AudioBufferSourceNode | null>(null);
   const nextPcmTimeRef = useRef<number>(0);
+  const lastSeqRef = useRef<number>(0);
+  const ignorePacketsUntilRef = useRef<number>(0);
 
   const startedAtRef = useRef<number | null>(null);
   const unsyncedDeltaRef = useRef<number>(0);
@@ -118,6 +129,38 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     recalibrateSync();
   }, [recalibrateSync]);
+
+  // Enruta Web Audio -> MediaStreamAudioDestination -> <audio> para sobrevivir a pantalla bloqueada en iOS/Android
+  const ensureAudioPipeline = useCallback(async () => {
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!syncAudioCtxRef.current) {
+      syncAudioCtxRef.current = new AudioCtx();
+    }
+    const ctx = syncAudioCtxRef.current;
+    if (ctx.state === 'suspended') {
+      await ctx.resume().catch(() => {});
+    }
+
+    if (!mediaDestRef.current && typeof ctx.createMediaStreamDestination === 'function' && bgAudioRef.current) {
+      try {
+        const dest = ctx.createMediaStreamDestination();
+        mediaDestRef.current = dest;
+        bgAudioRef.current.srcObject = dest.stream;
+        bgAudioRef.current.volume = 1;
+        bgAudioRef.current.muted = false;
+        await bgAudioRef.current.play().catch(() => {});
+      } catch {
+        mediaDestRef.current = null;
+      }
+    } else if (bgAudioRef.current && bgAudioRef.current.paused && mediaDestRef.current) {
+      bgAudioRef.current.play().catch(() => {});
+    }
+
+    setBtLatencyMs(Math.round(getAudioOutputLatencySec(ctx) * 1000));
+    return ctx;
+  }, []);
 
   const alignLiveEdge = useCallback(() => {
     const audio = audioRef.current;
@@ -241,8 +284,11 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === 'visible' && startedAtRef.current) {
         const diff = Math.floor((Date.now() - startedAtRef.current) / 1000);
         setSegundosPendientes(unsyncedDeltaRef.current + diff);
-        syncAudioCtxRef.current?.resume().catch(() => {});
+        // Purga ráfaga de paquetes acumulados durante 350 ms al volver de pantalla bloqueada / otra app
+        ignorePacketsUntilRef.current = Date.now() + 350;
         nextPcmTimeRef.current = 0;
+        lastSeqRef.current = 0;
+        ensureAudioPipeline().catch(() => {});
         alignLiveEdge();
       }
     };
@@ -253,12 +299,11 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       clearInterval(sync);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [enPista, flushProgress, alignLiveEdge]);
+  }, [enPista, flushProgress, alignLiveEdge, ensureAudioPipeline]);
 
   const startStream = useCallback(async () => {
     setAudioError(null);
     if (!streamUrl) {
-      // Sin tono grave de 110Hz: espera en silencio la señal real de /dj/emitir
       setAudioStatus('CONECTANDO');
       return;
     }
@@ -300,10 +345,11 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     }
     stopScheduledTrack();
     nextPcmTimeRef.current = 0;
+    lastSeqRef.current = 0;
     setDjLive(false);
   }, [supabase, stopScheduledTrack]);
 
-  // Receptor PCM16 en tiempo real desde /dj/emitir (funciona en iOS Safari, Android Chrome y PC)
+  // Receptor PCM16 con buffer de 450 ms, descarte de paquetes viejos (>1.4s) y salida a <audio> para pantalla bloqueada
   useEffect(() => {
     if (!enPista) {
       stopDjReceiver();
@@ -314,12 +360,25 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
 
     ch.on('broadcast', { event: 'pcm-chunk' }, ({ payload }) => {
       if (!enPistaRef.current || !payload?.b64) return;
+      // 1) Descartar ráfaga acumulada justo al regresar a la app
+      if (Date.now() < ignorePacketsUntilRef.current) return;
+
+      // 2) Descartar paquetes viejos (> 1400 ms) para evitar que lleguen todos de golpe
+      if (typeof payload.serverTs === 'number') {
+        const ageMs = getServerNow(syncRefs.current.clockOffsetMs) - payload.serverTs;
+        if (ageMs > 1400) return;
+      }
+
+      // 3) Descartar paquetes fuera de orden
+      const seq = Number(payload.seq || 0);
+      if (seq > 0 && lastSeqRef.current > 0 && seq <= lastSeqRef.current) {
+        if (lastSeqRef.current - seq < 50) return;
+      }
+      if (seq > 0) lastSeqRef.current = seq;
+
       try {
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!syncAudioCtxRef.current) {
-          syncAudioCtxRef.current = new AudioCtx();
-        }
         const ctx = syncAudioCtxRef.current;
+        if (!ctx) return;
         if (ctx.state === 'suspended') {
           ctx.resume().catch(() => {});
         }
@@ -333,14 +392,15 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
 
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.connect(ctx.destination);
+        const destinationNode = mediaDestRef.current || ctx.destination;
+        src.connect(destinationNode);
 
         const now = ctx.currentTime;
         const nudgeSec = syncRefs.current.manualNudgeMs / 1000;
-        const targetJitter = Math.max(0.06, 0.14 - nudgeSec);
+        // Colchón estable de 450 ms para absorber micro-cortes de red sin glitches
+        const targetJitter = Math.max(0.25, 0.45 - nudgeSec);
 
-        // Si se quedó atrás o se acumuló demasiado buffer, re-ancla suavemente al borde en vivo
-        if (nextPcmTimeRef.current < now + 0.02 || nextPcmTimeRef.current > now + 0.65) {
+        if (nextPcmTimeRef.current < now + 0.03 || nextPcmTimeRef.current > now + 1.35) {
           nextPcmTimeRef.current = now + targetJitter;
         }
 
@@ -358,13 +418,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       if (!enPistaRef.current || !payload?.audioUrl || !payload?.startAtServerMs) return;
       try {
         stopScheduledTrack();
-        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!syncAudioCtxRef.current) {
-          syncAudioCtxRef.current = new AudioCtx();
-        }
-        const ctx = syncAudioCtxRef.current;
-        await ctx.resume();
-
+        const ctx = await ensureAudioPipeline();
         const url = String(payload.audioUrl);
         let buf = syncBufferCacheRef.current.get(url);
         if (!buf) {
@@ -383,7 +437,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
 
         const src = ctx.createBufferSource();
         src.buffer = buf;
-        src.connect(ctx.destination);
+        src.connect(mediaDestRef.current || ctx.destination);
         syncSourceRef.current = src;
 
         if (delaySec >= 0) {
@@ -408,6 +462,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     ch.on('broadcast', { event: 'dj-stop' }, () => {
       stopScheduledTrack();
       nextPcmTimeRef.current = 0;
+      lastSeqRef.current = 0;
       setDjLive(false);
       setAudioStatus('CONECTANDO');
     });
@@ -418,7 +473,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     return () => {
       stopDjReceiver();
     };
-  }, [enPista, supabase, stopDjReceiver, stopScheduledTrack]);
+  }, [enPista, supabase, stopDjReceiver, stopScheduledTrack, ensureAudioPipeline]);
 
   const toggleAudio = useCallback(async () => {
     if (enPista) {
@@ -430,22 +485,18 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       setAudioStatus('INACTIVO');
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       audioRef.current?.pause();
+      bgAudioRef.current?.pause();
       stopScheduledTrack();
       nextPcmTimeRef.current = 0;
+      lastSeqRef.current = 0;
       await flushProgress();
       return;
     }
 
-    try {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-      if (!syncAudioCtxRef.current) {
-        syncAudioCtxRef.current = new AudioCtx();
-      }
-      await syncAudioCtxRef.current.resume();
-      setBtLatencyMs(Math.round(getAudioOutputLatencySec(syncAudioCtxRef.current) * 1000));
-    } catch {
-      // ignore
-    }
+    await ensureAudioPipeline();
+    ignorePacketsUntilRef.current = 0;
+    nextPcmTimeRef.current = 0;
+    lastSeqRef.current = 0;
 
     setEnPista(true);
     startedAtRef.current = Date.now();
@@ -457,19 +508,26 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         artist: 'D3KO Club',
         album: 'Modo Enfoque',
       });
+      navigator.mediaSession.playbackState = 'playing';
+      navigator.mediaSession.setActionHandler('play', () => {
+        ensureAudioPipeline().catch(() => {});
+      });
       navigator.mediaSession.setActionHandler('pause', () => {
         if (enPistaRef.current) toggleAudio();
       });
     }
-  }, [enPista, stopScheduledTrack, flushProgress, startStream]);
+  }, [enPista, stopScheduledTrack, flushProgress, startStream, ensureAudioPipeline]);
 
   const forzarReconexion = useCallback(async () => {
     setReconexiones((r) => r + 1);
+    ignorePacketsUntilRef.current = Date.now() + 250;
     nextPcmTimeRef.current = 0;
+    lastSeqRef.current = 0;
     await recalibrateSync();
+    await ensureAudioPipeline();
     await startStream();
     alignLiveEdge();
-  }, [recalibrateSync, startStream, alignLiveEdge]);
+  }, [recalibrateSync, ensureAudioPipeline, startStream, alignLiveEdge]);
 
   const segundosTotales = segundosBase + segundosPendientes;
   const mm = String(Math.floor(segundosTotales / 60)).padStart(2, '0');
@@ -499,6 +557,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         recalibrateSync,
       }}
     >
+      {/* Elemento de audio para streams URL */}
       <audio
         ref={audioRef}
         playsInline
@@ -512,6 +571,8 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         onError={scheduleReconnect}
         className="hidden"
       />
+      {/* Elemento de audio conectado a MediaStreamAudioDestination para mantener vivo el audio con pantalla bloqueada */}
+      <audio ref={bgAudioRef} playsInline autoPlay className="hidden" />
 
       {children}
 

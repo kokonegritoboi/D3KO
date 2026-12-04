@@ -6,6 +6,8 @@ import { calibrateEkoClock, getServerNow } from '@/lib/eko-sync';
 import { Mic, MonitorSpeaker, Radio, Square, Volume2 } from 'lucide-react';
 
 const TARGET_SAMPLE_RATE = 24000;
+// Acumular ~340ms por paquete (8192 muestras a 24kHz = ~3 paquetes/seg) para evitar glitches y saturación
+const CHUNK_SAMPLES = 8192;
 
 function downsampleToInt16(input: Float32Array, inputRate: number, outputRate: number): Int16Array {
   if (inputRate <= outputRate) {
@@ -62,6 +64,7 @@ export default function DjEmitirPage() {
   const audioCtxRef = useRef<AudioContext | null>(null);
   const seqRef = useRef<number>(0);
   const clockOffsetRef = useRef<number>(0);
+  const accumulatorRef = useRef<Int16Array>(new Int16Array(0));
   clockOffsetRef.current = clockOffsetMs;
 
   useEffect(() => {
@@ -95,6 +98,7 @@ export default function DjEmitirPage() {
       supabase.removeChannel(channelRef.current);
       channelRef.current = null;
     }
+    accumulatorRef.current = new Int16Array(0);
     seqRef.current = 0;
     setLive(false);
     setLevel(0);
@@ -136,7 +140,6 @@ export default function DjEmitirPage() {
 
       streamRef.current = mediaStream;
 
-      // Canal Supabase Realtime Broadcast hacia los oyentes en /eko (PCM16 universal: funciona en iOS y Android)
       const ch = supabase.channel('eko-dj-live', { config: { broadcast: { self: false } } });
       await new Promise<void>((resolve) => {
         ch.subscribe((status) => {
@@ -154,7 +157,6 @@ export default function DjEmitirPage() {
       analyser.fftSize = 256;
       src.connect(analyser);
 
-      // VU meter en vivo
       const dataArr = new Uint8Array(analyser.frequencyBinCount);
       const updateMeter = () => {
         analyser.getByteTimeDomainData(dataArr);
@@ -168,7 +170,6 @@ export default function DjEmitirPage() {
       };
       updateMeter();
 
-      // Captura PCM16 en tiempo real (~170ms por bloque a 24kHz) + gain 0 local para evitar eco en la PC
       const processor = ctx.createScriptProcessor(4096, 2, 1);
       const silentGain = ctx.createGain();
       silentGain.gain.value = 0;
@@ -178,6 +179,7 @@ export default function DjEmitirPage() {
       processorRef.current = processor;
 
       const actualOutRate = Math.min(ctx.sampleRate, TARGET_SAMPLE_RATE);
+      accumulatorRef.current = new Int16Array(0);
 
       processor.onaudioprocess = (ev) => {
         if (!channelRef.current) return;
@@ -189,20 +191,34 @@ export default function DjEmitirPage() {
         }
 
         const pcm16 = downsampleToInt16(mono, ctx.sampleRate, actualOutRate);
-        const b64 = int16ToBase64(pcm16);
-        seqRef.current += 1;
 
-        channelRef.current.send({
-          type: 'broadcast',
-          event: 'pcm-chunk',
-          payload: {
-            sr: actualOutRate,
-            b64,
-            seq: seqRef.current,
-            serverTs: getServerNow(clockOffsetRef.current),
-          },
-        });
-        setChunksSent((c) => c + 1);
+        // Acumular hasta CHUNK_SAMPLES (~340ms) antes de emitir para transmisión fluida sin cortes
+        const prev = accumulatorRef.current;
+        const merged = new Int16Array(prev.length + pcm16.length);
+        merged.set(prev, 0);
+        merged.set(pcm16, prev.length);
+
+        let offset = 0;
+        while (merged.length - offset >= CHUNK_SAMPLES) {
+          const slice = merged.subarray(offset, offset + CHUNK_SAMPLES);
+          const b64 = int16ToBase64(slice);
+          seqRef.current += 1;
+
+          channelRef.current.send({
+            type: 'broadcast',
+            event: 'pcm-chunk',
+            payload: {
+              sr: actualOutRate,
+              b64,
+              seq: seqRef.current,
+              serverTs: getServerNow(clockOffsetRef.current),
+            },
+          });
+          setChunksSent((c) => c + 1);
+          offset += CHUNK_SAMPLES;
+        }
+
+        accumulatorRef.current = merged.slice(offset);
       };
 
       setLive(true);
@@ -227,8 +243,8 @@ export default function DjEmitirPage() {
             </p>
             <h1 className="disp mt-1 text-2xl">TRANSMISOR DIRECTO A EKO</h1>
             <p className="mt-1 text-xs text-[#EBF1FF]/70">
-              Envía el audio de tu PC o mezcladora en formato PCM universal (compatible con iPhone y
-              Android) directo a los asistentes conectados en EKO.
+              Transmisión PCM estable en bloques de 340 ms (compatible con iPhone, Android y
+              pantalla bloqueada).
             </p>
           </div>
           <span
@@ -282,7 +298,7 @@ export default function DjEmitirPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#EBF1FF]/60">
             <span className="inline-flex items-center gap-1.5">
               <Volume2 className="h-3.5 w-3.5 text-[#C9F72D]" />
-              NIVEL DE SEÑAL · PCM 24kHz · NTP RTT {rttMs} ms
+              NIVEL DE SEÑAL · PCM 24kHz (340 ms) · NTP RTT {rttMs} ms
             </span>
             <span className="font-mono">PAQUETES ENVIADOS: {chunksSent}</span>
           </div>
