@@ -692,27 +692,31 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         onWaiting={() => enPistaRef.current && setAudioStatus('RECONECTANDO')}
         onStalled={scheduleReconnect}
         onError={scheduleReconnect}
-        className="hidden"
+        style={{ position: 'fixed', bottom: 0, left: 0, width: 1, height: 1, opacity: 0.001, pointerEvents: 'none' }}
       />
-      {/* Ancla WAV con dither inaudible para mantener viva la sesión de audio del OS al bloquear pantalla */}
-      <audio ref={keepAliveAudioRef} playsInline loop style={{ position: 'fixed', width: 1, height: 1, opacity: 0.001, pointerEvents: 'none' }} />
+      {/* Reproductor WebRTC nativo y ancla WAV ocultos solo a la vista (1x1px, opacity 0.001, sin display:none) para mantener audio en pantalla bloqueada */}
+      <audio
+        ref={rtcAudioRef}
+        playsInline
+        autoPlay
+        style={{ position: 'fixed', bottom: 0, left: 0, width: 1, height: 1, opacity: 0.001, pointerEvents: 'none' }}
+      />
+      <audio
+        ref={keepAliveAudioRef}
+        playsInline
+        loop
+        style={{ position: 'fixed', bottom: 0, left: 0, width: 1, height: 1, opacity: 0.001, pointerEvents: 'none' }}
+      />
 
       {children}
 
-      {/* Reproductor WebRTC nativo incrustado y visible (NO display:none) para que iOS/Android mantengan audio al bloquear pantalla */}
-      <div
-        className={
-          enPista
-            ? 'fixed bottom-24 md:bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-[#C9F72D]/60 bg-black/95 px-4 py-2.5 text-xs text-[#EBF1FF] shadow-lg backdrop-blur w-[min(92vw,360px)]'
-            : 'fixed -top-40 left-0 opacity-0 pointer-events-none'
-        }
-      >
-        <div className="flex w-full items-center justify-between gap-2">
+      {enPista && pathname !== '/eko' && (
+        <div className="fixed bottom-24 md:bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#C9F72D]/60 bg-black/95 px-4 py-2 text-xs text-[#EBF1FF] shadow-lg backdrop-blur">
           <div className="flex items-center gap-2">
             <Headphones className="h-4 w-4 text-[#C9F72D]" />
             <span className="font-bold text-[#C9F72D]">EKO {mm}:{ss}</span>
             <span className="text-[10px] text-[#EBF1FF]/70">
-              {rtcActive ? 'WEBRTC · LLAMADA' : djLive ? 'PCM RESPALDO' : audioStatus}
+              {rtcActive ? 'EN VIVO' : djLive ? 'PCM' : audioStatus}
             </span>
           </div>
           <div className="flex items-center gap-1.5">
@@ -724,24 +728,15 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
             >
               {enPista ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
             </button>
-            {pathname !== '/eko' && (
-              <Link
-                href="/eko"
-                className="rounded-full bg-[#C9F72D] px-2.5 py-1 text-[10px] font-bold text-black"
-              >
-                Volver
-              </Link>
-            )}
+            <Link
+              href="/eko"
+              className="rounded-full bg-[#C9F72D] px-2.5 py-1 text-[10px] font-bold text-black"
+            >
+              Volver
+            </Link>
           </div>
         </div>
-        <audio
-          ref={rtcAudioRef}
-          controls
-          playsInline
-          autoPlay
-          className="h-8 w-full"
-        />
-      </div>
+      )}
     </EkoContext.Provider>
   );
 }
