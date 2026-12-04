@@ -151,7 +151,7 @@ export function DekoNav() {
                 className="wii-round-btn h-8 w-8"
                 aria-label={mode === 'dark' ? 'Modo claro' : 'Modo oscuro'}
               >
-                {mode === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+                {mode === 'dark' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
               </button>
               {(isStaff || isSuperAdmin) && (
                 <Link
@@ -273,7 +273,7 @@ export function DekoNav() {
                 className="wii-round-btn h-8 w-8 shrink-0"
                 aria-label={mode === 'dark' ? 'Modo claro' : 'Modo oscuro'}
               >
-                {mode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+                {mode === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
               </button>
             </div>
             {userEmail ? (
@@ -365,7 +365,7 @@ export function DekoNav() {
               className="border border-[#067432] p-1.5 text-[#EBF1FF]/85"
               aria-label={mode === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
             >
-              {mode === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              {mode === 'dark' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
             </button>
             {(isStaff || isSuperAdmin) && (
               <Link
@@ -516,7 +516,7 @@ export function DekoNav() {
               className="flex items-center justify-center border border-[#067432]/60 bg-[#030B06] p-1.5 text-[#EBF1FF]/85 hover:border-[#C9F72D]"
               aria-label={mode === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
             >
-              {mode === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              {mode === 'dark' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
             </button>
           </div>
           {!collapsed && userEmail && (

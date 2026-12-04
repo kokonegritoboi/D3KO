@@ -1,0 +1,16 @@
+{
+  "name": "D3KO — Club Privado, Barra & EKO",
+  "short_name": "D3KO",
+  "description": "Pedidos en vivo, boletos QR, audio sincronizado EKO y ruleta de beneficios.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#020503",
+  "theme_color": "#067432",
+  "icons": [
+    {
+      "src": "/qr-bg.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

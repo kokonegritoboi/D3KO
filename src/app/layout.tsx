@@ -4,10 +4,12 @@ import { EkoAudioProvider } from '@/components/EkoAudioProvider';
 import { ThemeLabProvider } from '@/components/ThemeLabProvider';
 import { DekoNav } from '@/components/DekoNav';
 import { OrderReadyNotifier } from '@/components/OrderReadyNotifier';
+import { TesterLabPanel } from '@/components/TesterLabPanel';
 
 export const metadata: Metadata = {
   title: 'D3KO — Club Privado, Barra & EKO',
   description: 'Pedidos desde tu celular, boletos QR, operación por rol, módulo EKO y juego de cartas KARTA.',
+  manifest: '/manifest.json',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -18,6 +20,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <EkoAudioProvider>
           <DekoNav />
           <OrderReadyNotifier />
+          <TesterLabPanel />
           <div className="min-h-[100dvh] pb-24 transition-all duration-200 md:pb-8 md:pl-[var(--deko-sidebar-w,228px)]">
             {children}
           </div>

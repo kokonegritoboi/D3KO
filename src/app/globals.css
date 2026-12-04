@@ -205,10 +205,10 @@ html[data-theme="tema-1"] .deko-card-pop {
   animation: dekoCardPop 0.18s steps(4, end) both;
 }
 
-/* --- TEMA 1: MODO CLARO (PRINT PAPER DITHER × WIN95) --- */
+/* --- TEMA 1: MODO CLARO (PRINT PAPER HALFTONE × WIN95, estilo @DN25) --- */
 html[data-theme="tema-1"][data-mode="light"],
 html[data-theme="tema-1"][data-mode="light"] body {
-  background-color: #E8EAE4 !important;
+  background-color: #E7E9E3 !important;
   background-image: var(--ht-canvas-light) !important;
   color: #10182B !important;
 }
@@ -217,12 +217,12 @@ html[data-theme="tema-1"][data-mode="light"] .disp,
 html[data-theme="tema-1"][data-mode="light"] h1,
 html[data-theme="tema-1"][data-mode="light"] h2,
 html[data-theme="tema-1"][data-mode="light"] h3 {
-  color: #10182B;
-  text-shadow: 2px 2px 0px rgba(16, 24, 43, 0.14);
+  color: #10182B !important;
+  text-shadow: 2px 2px 0px rgba(16, 24, 43, 0.14) !important;
 }
 
 html[data-theme="tema-1"][data-mode="light"] .deko-card {
-  background-color: #F7F8F4 !important;
+  background-color: #F8F9F5 !important;
   background-image: var(--ht-card-light) !important;
   color: #10182B !important;
   border-top-color: #FFFFFF !important;
@@ -231,27 +231,51 @@ html[data-theme="tema-1"][data-mode="light"] .deko-card {
   border-bottom-color: #10182B !important;
   box-shadow:
     inset 1px 1px 0px #FFFFFF,
-    inset -2px -2px 0px #C8CEC2,
+    inset -2px -2px 0px #C6CCC0,
     4px 4px 0px #10182B !important;
 }
 
 html[data-theme="tema-1"][data-mode="light"] .deko-bracket {
-  border-top-color: #10182B !important;
+  border-top: 5px solid #10182B !important;
 }
 
 html[data-theme="tema-1"][data-mode="light"] header,
 html[data-theme="tema-1"][data-mode="light"] aside,
 html[data-theme="tema-1"][data-mode="light"] nav {
-  background-color: #EFF1EC !important;
+  background-color: #F1F3EE !important;
   border-color: #10182B !important;
   color: #10182B !important;
   box-shadow: 3px 0px 0px #10182B;
 }
 
-html[data-theme="tema-1"][data-mode="light"] main [class*="bg-black"],
-html[data-theme="tema-1"][data-mode="light"] main [class*="bg-[#0"] {
+html[data-theme="tema-1"][data-mode="light"] header > div:first-child,
+html[data-theme="tema-1"][data-mode="light"] aside > div > div:first-child {
+  background-color: #10182B !important;
+  color: #F8F9F5 !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] aside a[class*="bg-[#030B06]"],
+html[data-theme="tema-1"][data-mode="light"] aside button[class*="bg-[#030B06]"] {
+  background-color: #FFFFFF !important;
+  color: #10182B !important;
+  border-color: #10182B !important;
+}
+
+/* Cajas internas oscuras pasan a papel suave (SIN tocar modales fixed inset-0) */
+html[data-theme="tema-1"][data-mode="light"] main .deko-card [class*="bg-black"],
+html[data-theme="tema-1"][data-mode="light"] main .deko-card [class*="bg-[#0"] {
   background-color: #ECEFE8 !important;
   color: #10182B !important;
+  border-color: #10182B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] [class*="border-white/"] {
+  border-color: rgba(16, 24, 43, 0.35) !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] [class*="border-[#067432]"],
+html[data-theme="tema-1"][data-mode="light"] [class*="border-[#6ABD45]"] {
+  border-color: #10182B !important;
 }
 
 html[data-theme="tema-1"][data-mode="light"] [class*="text-[#EBF1FF]"] {
@@ -265,7 +289,8 @@ html[data-theme="tema-1"][data-mode="light"] [class*="text-[#6ABD45]"] {
 
 html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#C9F72D]"],
 html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#6ABD45]"] {
-  color: #050C07 !important;
+  background-color: #10182B !important;
+  color: #F8F9F5 !important;
   border-color: #10182B !important;
 }
 
@@ -276,8 +301,8 @@ html[data-theme="tema-1"][data-mode="light"] textarea {
   color: #10182B !important;
   border-top-color: #10182B !important;
   border-left-color: #10182B !important;
-  border-right-color: #FFFFFF !important;
-  border-bottom-color: #FFFFFF !important;
+  border-right-color: #C6CCC0 !important;
+  border-bottom-color: #C6CCC0 !important;
   box-shadow: inset 2px 2px 0px #C8CEC2 !important;
 }
 
