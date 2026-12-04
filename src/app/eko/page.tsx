@@ -1,9 +1,10 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useEkoAudio } from '@/components/EkoAudioProvider';
 import { BarcodeBox } from '@/components/BarcodeBox';
+import { EkoRouletteWheel } from '@/components/EkoRouletteWheel';
 import { Headphones, Sparkles, Play, Pause, Radio, RefreshCw } from 'lucide-react';
 
 interface PremioRow {
@@ -50,6 +51,9 @@ export default function EkoPage() {
   const [girando, setGirando] = useState(false);
   const [ruletaError, setRuletaError] = useState<string | null>(null);
   const [ultimoPremio, setUltimoPremio] = useState<{ titulo: string; codigo: string } | null>(null);
+  const [wheelRotation, setWheelRotation] = useState(0);
+  const [winningIndex, setWinningIndex] = useState<number | null>(null);
+  const spinTimeoutRef = useRef<number | null>(null);
 
   const cargarRuleta = useCallback(async () => {
     if (!eventoId) return;
@@ -84,18 +88,25 @@ export default function EkoPage() {
     cargarRuleta();
   }, [cargarRuleta]);
 
+  useEffect(() => {
+    return () => {
+      if (spinTimeoutRef.current !== null) window.clearTimeout(spinTimeoutRef.current);
+    };
+  }, []);
+
   async function girarRuleta() {
     if (!eventoId || tickets <= 0 || girando) return;
     setGirando(true);
     setRuletaError(null);
     setUltimoPremio(null);
+    setWinningIndex(null);
 
     const { data, error } = await supabase.rpc('girar_ruleta_eko', {
       p_evento_id: eventoId,
     });
 
-    setGirando(false);
     if (error) {
+      setGirando(false);
       setRuletaError(error.message);
       return;
     }
@@ -105,9 +116,34 @@ export default function EkoPage() {
       premio_titulo: string;
       tickets_restantes: number;
     };
+
+    const count = Math.max(premios.length, 2);
+    const sliceAngle = 360 / count;
+    const foundIdx = premios.findIndex(
+      (p) => p.titulo.trim().toLowerCase() === res.premio_titulo.trim().toLowerCase()
+    );
+    const targetIdx = foundIdx >= 0 ? foundIdx : 0;
+
+    // Alinea el centro del gajo ganador exactamente bajo el puntero superior (0 deg / 12 en punto)
+    const sliceCenterDeg = targetIdx * sliceAngle + sliceAngle / 2;
+    const jitter = (Math.random() - 0.5) * sliceAngle * 0.45;
+    const desiredMod = (360 - ((sliceCenterDeg + jitter) % 360) + 360) % 360;
+
+    setWheelRotation((prev) => {
+      const currentMod = ((prev % 360) + 360) % 360;
+      const delta = (desiredMod - currentMod + 360) % 360;
+      return prev + 6 * 360 + delta;
+    });
+
     setTicketsLocal(res.tickets_restantes);
-    setUltimoPremio({ titulo: res.premio_titulo, codigo: res.codigo_canje });
-    cargarRuleta();
+
+    if (spinTimeoutRef.current !== null) window.clearTimeout(spinTimeoutRef.current);
+    spinTimeoutRef.current = window.setTimeout(() => {
+      setGirando(false);
+      setWinningIndex(targetIdx);
+      setUltimoPremio({ titulo: res.premio_titulo, codigo: res.codigo_canje });
+      cargarRuleta();
+    }, 4650);
   }
 
   const mm = String(Math.floor(segundosTotales / 60)).padStart(2, '0');
@@ -168,7 +204,8 @@ export default function EkoPage() {
               {streamUrl ? 'Stream DJ configurado' : 'Señal en vivo / tono de prueba'}
             </strong>{' '}
             · Reconexiones: <strong>{reconexiones}</strong> · NTP RTT:{' '}
-            <strong>{syncRttMs} ms</strong> · BT comp: <strong>{btLatencyMs} ms</strong> · Modo: <strong>{transportKind}</strong> ({iceState})
+            <strong>{syncRttMs} ms</strong> · BT comp: <strong>{btLatencyMs} ms</strong> · Modo:{' '}
+            <strong>{transportKind}</strong> ({iceState})
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <span className="text-[10px] text-[#EBF1FF]/55">
@@ -200,7 +237,7 @@ export default function EkoPage() {
         </div>
       </section>
 
-      <section className="deko-card p-6 space-y-4">
+      <section className="deko-card deko-bracket p-6 space-y-5">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-[#C9F72D]" />
@@ -211,28 +248,27 @@ export default function EkoPage() {
           </span>
         </div>
 
-        <div className="grid gap-2 sm:grid-cols-2">
-          {premios.map((p) => (
-            <div
-              key={p.id}
-              className="rounded-xl border border-[#067432]/50 bg-black/60 px-3 py-2.5 text-xs"
-            >
-              <p className="font-semibold">{p.titulo}</p>
-              <p className="text-[10px] text-[#EBF1FF]/50">Disponibles: {p.stock}</p>
-            </div>
-          ))}
+        <EkoRouletteWheel
+          premios={premios}
+          rotationDeg={wheelRotation}
+          spinning={girando}
+          canSpin={tickets > 0 && Boolean(eventoId)}
+          onSpin={girarRuleta}
+          winningIndex={winningIndex}
+        />
+
+        <div className="flex flex-col items-center gap-3">
+          {ruletaError && <p className="text-xs text-[#BD9945] text-center">{ruletaError}</p>}
+
+          <button
+            onClick={girarRuleta}
+            disabled={tickets <= 0 || girando}
+            className="inline-flex items-center gap-2 rounded-xl bg-[#6ABD45] px-6 py-3 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.97] disabled:opacity-35"
+          >
+            <Headphones className="h-4 w-4" />
+            {girando ? 'Girando ruleta...' : 'Girar ruleta (1 ticket)'}
+          </button>
         </div>
-
-        {ruletaError && <p className="text-xs text-[#BD9945]">{ruletaError}</p>}
-
-        <button
-          onClick={girarRuleta}
-          disabled={tickets <= 0 || girando}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#6ABD45] px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.97] disabled:opacity-35"
-        >
-          <Headphones className="h-4 w-4" />
-          {girando ? 'Girando ruleta...' : 'Girar ruleta (1 ticket)'}
-        </button>
 
         {ultimoPremio && (
           <div className="deko-card-pop rounded-xl border border-[#C9F72D]/50 bg-[#C9F72D]/10 p-4 space-y-3 text-center">
@@ -241,6 +277,26 @@ export default function EkoPage() {
               barra (un solo uso):
             </p>
             <BarcodeBox value={ultimoPremio.codigo} caption={ultimoPremio.titulo} />
+          </div>
+        )}
+
+        {premios.length > 0 && (
+          <div className="grid gap-2 border-t border-[#067432]/40 pt-4 sm:grid-cols-2">
+            {premios.map((p, idx) => (
+              <div
+                key={p.id}
+                className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs transition ${
+                  winningIndex === idx && !girando
+                    ? 'border-[#C9F72D] bg-[#C9F72D]/10'
+                    : 'border-[#067432]/50 bg-black/60'
+                }`}
+              >
+                <span className="font-semibold truncate pr-2">{p.titulo}</span>
+                <span className="text-[10px] text-[#EBF1FF]/55 shrink-0">
+                  Stock: {p.stock}
+                </span>
+              </div>
+            ))}
           </div>
         )}
       </section>
