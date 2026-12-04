@@ -1,9 +1,10 @@
 @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap');
 @import "tailwindcss";
 
-:root {
+:root,
+html[data-theme="tema-1"] {
   --negro: #000000;
-  --negro-panel: #030905;
+  --negro-panel: #030A05;
   --blanco: #EBF1FF;
   --terminal: #067432;
   --cctv: #6ABD45;
@@ -11,9 +12,24 @@
   --eko: #C9F72D;
   --alerta: #FF4D2E;
   --deko-sidebar-w: 232px;
+
+  /* Patrones pixelados Halftone / Bayer Dither puros (cero desenfoque) */
+  --ht-body:
+    radial-gradient(rgba(106, 189, 69, 0.22) 1px, transparent 0),
+    radial-gradient(rgba(6, 116, 50, 0.26) 1px, transparent 0);
+  --ht-surface:
+    radial-gradient(rgba(106, 189, 69, 0.18) 1px, transparent 0),
+    radial-gradient(rgba(201, 247, 45, 0.08) 1px, transparent 0);
+  --ht-accent:
+    radial-gradient(rgba(0, 0, 0, 0.22) 1px, transparent 0),
+    radial-gradient(rgba(0, 0, 0, 0.14) 1px, transparent 0);
 }
 
-/* Geometría estricta de terminal: CERO esquinas redondeadas */
+/* ==========================================================================
+   TEMA 1 — DITHER HALFTONE × WINDOWS 95 BRUTAL
+   Cero esquinas redondeadas, cero blur suave, halftone pixelado en todo
+   ========================================================================== */
+
 *, *::before, *::after {
   box-sizing: border-box;
   border-radius: 0px !important;
@@ -21,21 +37,38 @@
 
 html, body {
   background-color: #020503;
+  background-image: var(--ht-body);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
   color: var(--blanco);
   font-family: 'Share Tech Mono', 'VT323', ui-monospace, monospace;
-  letter-spacing: 0.03em;
-  -webkit-font-smoothing: antialiased;
+  letter-spacing: 0.04em;
+  -webkit-font-smoothing: none;
   min-height: 100dvh;
   overflow-x: hidden;
 }
 
-/* Encabezados y display con tipografía terminal CRT clásica */
+/* Eliminar blurs suaves y halos difusos en Tema 1: todo nítido y brusco */
+html[data-theme="tema-1"] [class*="backdrop-blur"],
+body [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-theme="tema-1"] [class*="blur-3xl"],
+html[data-theme="tema-1"] [class*="blur-2xl"],
+html[data-theme="tema-1"] [class*="blur-xl"],
+body [class*="blur-3xl"] {
+  display: none !important;
+}
+
+/* Encabezados pixelados con sombra dura 0px blur estilo print/Win95 */
 .disp, h1, h2, h3 {
   font-family: 'VT323', 'Share Tech Mono', ui-monospace, monospace;
   font-weight: 400;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.07em;
   text-transform: uppercase;
-  text-shadow: 0 0 10px rgba(106, 189, 69, 0.32);
+  text-shadow: 2px 2px 0px #000000;
 }
 
 .term-retro {
@@ -43,59 +76,149 @@ html, body {
   letter-spacing: 0.08em;
 }
 
-/* Ventana terminal con doble marco interno (sin líneas horizontales) */
+/* Ventana Windows 95 brutal con bisel 3D duro + relleno Halftone Dither */
 .deko-card {
-  background: rgba(2, 9, 5, 0.96);
-  border: 1px solid #067432;
+  position: relative;
+  background-color: #030B06 !important;
+  background-image: var(--ht-surface) !important;
+  background-size: 6px 6px !important;
+  background-position: 0 0, 3px 3px !important;
+  border-width: 2px !important;
+  border-style: solid !important;
+  border-top-color: #6ABD45 !important;
+  border-left-color: #6ABD45 !important;
+  border-right-color: #067432 !important;
+  border-bottom-color: #067432 !important;
   box-shadow:
-    inset 0 0 0 3px #020905,
-    inset 0 0 0 4px rgba(106, 189, 69, 0.28),
-    0 0 18px rgba(6, 116, 50, 0.14);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+    inset 2px 2px 0px rgba(201, 247, 45, 0.22),
+    inset -2px -2px 0px #000000,
+    4px 4px 0px #067432 !important;
+  transition: transform 0.08s steps(2, end), border-color 0.08s steps(2, end);
 }
 
 .deko-card-interactive:hover {
-  border-color: #6ABD45;
+  border-top-color: #C9F72D !important;
+  border-left-color: #C9F72D !important;
+  border-right-color: #6ABD45 !important;
+  border-bottom-color: #6ABD45 !important;
   box-shadow:
-    inset 0 0 0 3px #020905,
-    inset 0 0 0 4px rgba(201, 247, 45, 0.45),
-    0 0 22px rgba(106, 189, 69, 0.24);
+    inset 2px 2px 0px rgba(201, 247, 45, 0.38),
+    inset -2px -2px 0px #000000,
+    5px 5px 0px #6ABD45 !important;
 }
 
+/* Barra superior gruesa tipo ventana Win95 con trama dither */
 .deko-bracket {
-  border-top: 3px solid #6ABD45;
+  border-top: 5px solid #C9F72D !important;
+}
+
+/* Navegación, barras laterales y contenedores oscuros también con halftone y borde duro */
+nav,
+aside,
+header,
+.deko-card > div[class*="bg-black"],
+.deko-card div[class*="bg-black/"],
+main section div[class*="bg-black/"] {
+  background-image: var(--ht-surface);
+  background-size: 4px 4px;
+  background-position: 0 0, 2px 2px;
+}
+
+nav,
+aside {
+  border-color: #6ABD45 !important;
+  box-shadow: 3px 0px 0px #067432;
+}
+
+/* Botones estilo Windows 95 con bisel elevado duro, trama halftone y hundimiento al tocar */
+button,
+[role="button"],
+main a[class*="bg-[#"],
+main a[class*="border"] {
+  touch-action: manipulation;
+  border-width: 2px;
+  border-style: solid;
+  box-shadow:
+    inset 2px 2px 0px rgba(255, 255, 255, 0.22),
+    inset -2px -2px 0px rgba(0, 0, 0, 0.65),
+    3px 3px 0px #000000;
+  background-image: var(--ht-accent);
+  background-size: 4px 4px;
+  background-position: 0 0, 2px 2px;
+  transition: transform 0.06s steps(2, end), box-shadow 0.06s steps(2, end);
+}
+
+button:not(:disabled):active,
+main a[class*="bg-[#"]:active {
+  transform: translate(2px, 2px) !important;
+  box-shadow:
+    inset 2px 2px 0px rgba(0, 0, 0, 0.75),
+    inset -1px -1px 0px rgba(255, 255, 255, 0.15),
+    1px 1px 0px #000000 !important;
 }
 
 /* Botón función terminal */
 .deko-btn-primary {
-  background: #6ABD45;
+  background-color: #6ABD45;
+  background-image: var(--ht-accent);
+  background-size: 4px 4px;
+  background-position: 0 0, 2px 2px;
   color: #000000;
-  border: 1px solid #C9F72D;
+  border: 2px solid #C9F72D;
+  border-right-color: #067432;
+  border-bottom-color: #067432;
   font-family: 'Share Tech Mono', monospace;
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  box-shadow: 0 0 12px rgba(106, 189, 69, 0.25);
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease, box-shadow 0.15s ease;
+  box-shadow:
+    inset 2px 2px 0px rgba(255, 255, 255, 0.35),
+    inset -2px -2px 0px rgba(0, 0, 0, 0.5),
+    3px 3px 0px #000000;
 }
 
 .deko-btn-primary:hover {
-  background: #C9F72D;
+  background-color: #C9F72D;
   color: #000000;
-  box-shadow: 0 0 16px rgba(201, 247, 45, 0.42);
 }
 
-.deko-btn-primary:active {
-  transform: translateY(1px);
-}
-
-input, select, textarea, button {
+/* Inputs y selects hundidos estilo campo Windows 95 + halftone */
+input,
+select,
+textarea {
   font-family: 'Share Tech Mono', ui-monospace, monospace;
+  background-color: #020804 !important;
+  background-image: var(--ht-surface) !important;
+  background-size: 4px 4px !important;
+  background-position: 0 0, 2px 2px !important;
+  border: 2px solid #067432 !important;
+  border-top-color: #000000 !important;
+  border-left-color: #000000 !important;
+  border-right-color: #6ABD45 !important;
+  border-bottom-color: #6ABD45 !important;
+  box-shadow: inset 2px 2px 0px #000000 !important;
 }
 
-input:focus, select:focus, textarea:focus {
-  outline: 1px solid #6ABD45 !important;
-  box-shadow: 0 0 10px rgba(106, 189, 69, 0.25);
+input:focus,
+select:focus,
+textarea:focus {
+  outline: 2px solid #C9F72D !important;
+  outline-offset: 1px;
+}
+
+/* Divisores punteados ASCII estilo print/dither */
+.border-t {
+  border-top-style: dashed;
+}
+
+/* Accesibilidad táctil global */
+main button:not([data-compact="true"]) {
+  min-height: 44px;
+}
+
+main a.rounded-xl,
+main a.rounded-lg {
+  min-height: 44px;
 }
 
 @keyframes dekoFadeUp {
@@ -126,52 +249,42 @@ input:focus, select:focus, textarea:focus {
 }
 
 .deko-enter {
-  animation: dekoFadeUp 0.24s steps(6, end) both;
+  animation: dekoFadeUp 0.2s steps(4, end) both;
 }
 
 .deko-card-pop {
-  animation: dekoCardPop 0.22s steps(5, end) both;
+  animation: dekoCardPop 0.18s steps(4, end) both;
 }
 
 .deko-cursor {
   display: inline-block;
   width: 0.55em;
   height: 0.9em;
-  background: #6ABD45;
+  background: #C9F72D;
   vertical-align: -0.1em;
   margin-left: 4px;
   animation: dekoBlink 1s step-end infinite;
 }
 
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 12px;
+  height: 12px;
 }
 
 ::-webkit-scrollbar-track {
-  background: #020804;
-  border-left: 1px solid rgba(6, 116, 50, 0.4);
+  background-color: #020804;
+  background-image: var(--ht-body);
+  background-size: 4px 4px;
+  border-left: 2px solid #067432;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #067432;
+  background-color: #067432;
+  border: 2px solid #6ABD45;
+  border-right-color: #000000;
+  border-bottom-color: #000000;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #6ABD45;
-}
-
-/* Accesibilidad táctil global: botones más cómodos y sin retardo de doble toque en móvil */
-button,
-[role="button"] {
-  touch-action: manipulation;
-}
-
-main button:not([data-compact="true"]) {
-  min-height: 44px;
-}
-
-main a.rounded-xl,
-main a.rounded-lg {
-  min-height: 44px;
+  background-color: #C9F72D;
 }
