@@ -4,7 +4,7 @@
 :root,
 html[data-theme="tema-1"] {
   --negro: #000000;
-  --negro-panel: #030A05;
+  --negro-panel: #030905;
   --blanco: #EBF1FF;
   --terminal: #067432;
   --cctv: #6ABD45;
@@ -13,21 +13,17 @@ html[data-theme="tema-1"] {
   --alerta: #FF4D2E;
   --deko-sidebar-w: 232px;
 
-  /* Patrones pixelados Halftone / Bayer Dither puros (cero desenfoque) */
-  --ht-body:
-    radial-gradient(rgba(106, 189, 69, 0.22) 1px, transparent 0),
-    radial-gradient(rgba(6, 116, 50, 0.26) 1px, transparent 0);
-  --ht-surface:
-    radial-gradient(rgba(106, 189, 69, 0.18) 1px, transparent 0),
-    radial-gradient(rgba(201, 247, 45, 0.08) 1px, transparent 0);
-  --ht-accent:
-    radial-gradient(rgba(0, 0, 0, 0.22) 1px, transparent 0),
-    radial-gradient(rgba(0, 0, 0, 0.14) 1px, transparent 0);
+  /* Halftone pixelado nítido: fuerte en el fondo exterior, sutil en superficies para mantener contraste AAA */
+  --ht-canvas:
+    radial-gradient(rgba(106, 189, 69, 0.24) 1px, transparent 0),
+    radial-gradient(rgba(6, 116, 50, 0.28) 1px, transparent 0);
+  --ht-card-subtle:
+    radial-gradient(rgba(106, 189, 69, 0.065) 1px, transparent 0),
+    radial-gradient(rgba(6, 116, 50, 0.055) 1px, transparent 0);
 }
 
 /* ==========================================================================
-   TEMA 1 — DITHER HALFTONE × WINDOWS 95 BRUTAL
-   Cero esquinas redondeadas, cero blur suave, halftone pixelado en todo
+   TEMA 1 — DITHER HALFTONE × WINDOWS 95 BRUTAL (ALTO CONTRASTE)
    ========================================================================== */
 
 *, *::before, *::after {
@@ -37,36 +33,33 @@ html[data-theme="tema-1"] {
 
 html, body {
   background-color: #020503;
-  background-image: var(--ht-body);
+  background-image: var(--ht-canvas);
   background-size: 6px 6px;
   background-position: 0 0, 3px 3px;
   color: var(--blanco);
   font-family: 'Share Tech Mono', 'VT323', ui-monospace, monospace;
-  letter-spacing: 0.04em;
-  -webkit-font-smoothing: none;
+  letter-spacing: 0.03em;
+  -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
   overflow-x: hidden;
 }
 
-/* Eliminar blurs suaves y halos difusos en Tema 1: todo nítido y brusco */
-html[data-theme="tema-1"] [class*="backdrop-blur"],
-body [class*="backdrop-blur"] {
+/* Sin blurs suaves ni halos difusos en Tema 1 */
+[class*="backdrop-blur"] {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
 }
 
-html[data-theme="tema-1"] [class*="blur-3xl"],
-html[data-theme="tema-1"] [class*="blur-2xl"],
-html[data-theme="tema-1"] [class*="blur-xl"],
-body [class*="blur-3xl"] {
+[class*="blur-3xl"],
+[class*="blur-2xl"],
+[class*="blur-xl"] {
   display: none !important;
 }
 
-/* Encabezados pixelados con sombra dura 0px blur estilo print/Win95 */
 .disp, h1, h2, h3 {
   font-family: 'VT323', 'Share Tech Mono', ui-monospace, monospace;
   font-weight: 400;
-  letter-spacing: 0.07em;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
   text-shadow: 2px 2px 0px #000000;
 }
@@ -76,61 +69,47 @@ body [class*="blur-3xl"] {
   letter-spacing: 0.08em;
 }
 
-/* Ventana Windows 95 brutal con bisel 3D duro + relleno Halftone Dither */
+/* Tarjeta Windows 95: bisel 3D duro + sombra sólida 4px + interior oscuro de alto contraste */
 .deko-card {
   position: relative;
-  background-color: #030B06 !important;
-  background-image: var(--ht-surface) !important;
-  background-size: 6px 6px !important;
-  background-position: 0 0, 3px 3px !important;
-  border-width: 2px !important;
-  border-style: solid !important;
-  border-top-color: #6ABD45 !important;
-  border-left-color: #6ABD45 !important;
-  border-right-color: #067432 !important;
-  border-bottom-color: #067432 !important;
+  background-color: #030A05;
+  background-image: var(--ht-card-subtle);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+  border-width: 2px;
+  border-style: solid;
+  border-top-color: #6ABD45;
+  border-left-color: #6ABD45;
+  border-right-color: #067432;
+  border-bottom-color: #067432;
   box-shadow:
-    inset 2px 2px 0px rgba(201, 247, 45, 0.22),
+    inset 1px 1px 0px rgba(201, 247, 45, 0.2),
     inset -2px -2px 0px #000000,
-    4px 4px 0px #067432 !important;
+    4px 4px 0px #067432;
   transition: transform 0.08s steps(2, end), border-color 0.08s steps(2, end);
 }
 
 .deko-card-interactive:hover {
-  border-top-color: #C9F72D !important;
-  border-left-color: #C9F72D !important;
-  border-right-color: #6ABD45 !important;
-  border-bottom-color: #6ABD45 !important;
+  border-top-color: #C9F72D;
+  border-left-color: #C9F72D;
   box-shadow:
-    inset 2px 2px 0px rgba(201, 247, 45, 0.38),
+    inset 1px 1px 0px rgba(201, 247, 45, 0.35),
     inset -2px -2px 0px #000000,
-    5px 5px 0px #6ABD45 !important;
+    5px 5px 0px #6ABD45;
 }
 
-/* Barra superior gruesa tipo ventana Win95 con trama dither */
 .deko-bracket {
-  border-top: 5px solid #C9F72D !important;
-}
-
-/* Navegación, barras laterales y contenedores oscuros también con halftone y borde duro */
-nav,
-aside,
-header,
-.deko-card > div[class*="bg-black"],
-.deko-card div[class*="bg-black/"],
-main section div[class*="bg-black/"] {
-  background-image: var(--ht-surface);
-  background-size: 4px 4px;
-  background-position: 0 0, 2px 2px;
+  border-top: 5px solid #C9F72D;
 }
 
 nav,
 aside {
-  border-color: #6ABD45 !important;
+  background-color: #020804;
+  border-color: #6ABD45;
   box-shadow: 3px 0px 0px #067432;
 }
 
-/* Botones estilo Windows 95 con bisel elevado duro, trama halftone y hundimiento al tocar */
+/* Botones Windows 95 limpios: contraste sólido (sin trama encima del texto) + bisel 3D */
 button,
 [role="button"],
 main a[class*="bg-[#"],
@@ -139,30 +118,23 @@ main a[class*="border"] {
   border-width: 2px;
   border-style: solid;
   box-shadow:
-    inset 2px 2px 0px rgba(255, 255, 255, 0.22),
-    inset -2px -2px 0px rgba(0, 0, 0, 0.65),
+    inset 2px 2px 0px rgba(255, 255, 255, 0.2),
+    inset -2px -2px 0px rgba(0, 0, 0, 0.55),
     3px 3px 0px #000000;
-  background-image: var(--ht-accent);
-  background-size: 4px 4px;
-  background-position: 0 0, 2px 2px;
   transition: transform 0.06s steps(2, end), box-shadow 0.06s steps(2, end);
 }
 
 button:not(:disabled):active,
 main a[class*="bg-[#"]:active {
-  transform: translate(2px, 2px) !important;
+  transform: translate(2px, 2px);
   box-shadow:
-    inset 2px 2px 0px rgba(0, 0, 0, 0.75),
-    inset -1px -1px 0px rgba(255, 255, 255, 0.15),
-    1px 1px 0px #000000 !important;
+    inset 2px 2px 0px rgba(0, 0, 0, 0.7),
+    inset -1px -1px 0px rgba(255, 255, 255, 0.12),
+    1px 1px 0px #000000;
 }
 
-/* Botón función terminal */
 .deko-btn-primary {
   background-color: #6ABD45;
-  background-image: var(--ht-accent);
-  background-size: 4px 4px;
-  background-position: 0 0, 2px 2px;
   color: #000000;
   border: 2px solid #C9F72D;
   border-right-color: #067432;
@@ -171,10 +143,6 @@ main a[class*="bg-[#"]:active {
   font-weight: 700;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  box-shadow:
-    inset 2px 2px 0px rgba(255, 255, 255, 0.35),
-    inset -2px -2px 0px rgba(0, 0, 0, 0.5),
-    3px 3px 0px #000000;
 }
 
 .deko-btn-primary:hover {
@@ -182,21 +150,25 @@ main a[class*="bg-[#"]:active {
   color: #000000;
 }
 
-/* Inputs y selects hundidos estilo campo Windows 95 + halftone */
+/* Cajas de texto hundidas estilo Win95 con fondo sólido oscuro de máxima legibilidad */
 input,
 select,
 textarea {
   font-family: 'Share Tech Mono', ui-monospace, monospace;
-  background-color: #020804 !important;
-  background-image: var(--ht-surface) !important;
-  background-size: 4px 4px !important;
-  background-position: 0 0, 2px 2px !important;
+  background-color: #020603 !important;
+  background-image: none !important;
+  color: #EBF1FF !important;
   border: 2px solid #067432 !important;
   border-top-color: #000000 !important;
   border-left-color: #000000 !important;
   border-right-color: #6ABD45 !important;
   border-bottom-color: #6ABD45 !important;
   box-shadow: inset 2px 2px 0px #000000 !important;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: rgba(235, 241, 255, 0.45);
 }
 
 input:focus,
@@ -206,7 +178,6 @@ textarea:focus {
   outline-offset: 1px;
 }
 
-/* Divisores punteados ASCII estilo print/dither */
 .border-t {
   border-top-style: dashed;
 }
@@ -222,25 +193,13 @@ main a.rounded-lg {
 }
 
 @keyframes dekoFadeUp {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes dekoCardPop {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @keyframes dekoBlink {
@@ -272,8 +231,8 @@ main a.rounded-lg {
 }
 
 ::-webkit-scrollbar-track {
-  background-color: #020804;
-  background-image: var(--ht-body);
+  background-color: #020603;
+  background-image: var(--ht-canvas);
   background-size: 4px 4px;
   border-left: 2px solid #067432;
 }

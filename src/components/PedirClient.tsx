@@ -4,7 +4,6 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { BarcodeBox } from '@/components/BarcodeBox';
 import { QrCodeBox } from '@/components/QrCodeBox';
 import { extractDiscountPct, getBenefitMeta } from '@/lib/beneficios-nativos';
 import {
@@ -392,7 +391,7 @@ function PedirInner() {
             Mientras anunciamos la siguiente fecha de DEKO, entra al juego de cartas con tus amigos.
           </p>
           <Link
-            href="/vas"
+            href="/karta"
             className="inline-flex items-center gap-2 rounded-xl bg-[#C9F72D] px-5 py-3 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.97]"
           >
             <Spade className="h-4 w-4" />
@@ -470,9 +469,8 @@ function PedirInner() {
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-center gap-3">
-                  <QrCodeBox value={ord.codigo_retiro} size={112} label={ord.codigo_retiro} />
-                  <BarcodeBox value={ord.codigo_retiro} caption="RETIRO BARRA" />
+                <div className="flex items-center justify-center">
+                  <QrCodeBox value={ord.codigo_retiro} size={140} label={ord.codigo_retiro} />
                 </div>
               </div>
             );

@@ -6,7 +6,13 @@ import { createClient } from '@/lib/supabase/client';
 import { PuertaScannerClient } from '@/components/PuertaScannerClient';
 import { BarraStaffClient } from '@/components/BarraStaffClient';
 import { EkoCanjeStaffClient } from '@/components/EkoCanjeStaffClient';
-import { EVENTO_ACTUAL, REPARTO_STAFF_DEMO } from '@/lib/mock-data';
+// ponytail: fallback estático mínimo hasta conectar caja real por integrante en Supabase
+const REPARTO_FALLBACK = [
+  { nombre: 'Puerta', cobrado: 0, porcentaje: 20 },
+  { nombre: 'Barra', cobrado: 0, porcentaje: 40 },
+  { nombre: 'DJ / EKO', cobrado: 0, porcentaje: 20 },
+  { nombre: 'Operación', cobrado: 0, porcentaje: 20 },
+];
 import {
   QrCode,
   GlassWater,
@@ -52,7 +58,7 @@ export default function PanelPage() {
   const [realRol, setRealRol] = useState<StaffRol | 'SUPER_ADMIN'>('ADMIN');
   const [simRol, setSimRol] = useState<StaffRol | 'SUPER_ADMIN' | null>(null);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
-  const [eventoNombre, setEventoNombre] = useState(EVENTO_ACTUAL.nombre);
+  const [eventoNombre, setEventoNombre] = useState('D3KO LIVE');
 
   const effectiveRol = simRol || realRol;
   const visibleTabs = useMemo(() => {
@@ -109,7 +115,7 @@ export default function PanelPage() {
     loadRole();
   }, [supabase]);
 
-  const totalCaja = REPARTO_STAFF_DEMO.reduce((acc, s) => acc + s.cobrado, 0);
+  const totalCaja = REPARTO_FALLBACK.reduce((acc, s) => acc + s.cobrado, 0);
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 space-y-6 deko-enter">
@@ -182,10 +188,10 @@ export default function PanelPage() {
             <span className="disp text-xl text-[#6ABD45]">Total: ${totalCaja} MXN</span>
           </div>
           <p className="text-[11px] text-[#EBF1FF]/65">
-            Métodos validados: {EVENTO_ACTUAL.metodosPagoValidados.join(' · ')}
+            Métodos validados: {'EFECTIVO · TRANSFERENCIA · TERMINAL'}
           </p>
           <div className="space-y-2">
-            {REPARTO_STAFF_DEMO.map((s) => (
+            {REPARTO_FALLBACK.map((s) => (
               <div
                 key={s.nombre}
                 className="flex items-center justify-between rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-xs"
