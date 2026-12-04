@@ -1,14 +1,17 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { BarcodeBox } from '@/components/BarcodeBox';
 import { QrCodeBox } from '@/components/QrCodeBox';
+import { extractDiscountPct, getBenefitMeta } from '@/lib/beneficios-nativos';
 import {
+  BellRing,
   Camera,
   CameraOff,
+  Check,
   Clock,
   GlassWater,
   MapPin,
@@ -16,6 +19,8 @@ import {
   Plus,
   QrCode,
   Spade,
+  Sparkles,
+  Zap,
 } from 'lucide-react';
 
 interface ProductoRow {
@@ -25,10 +30,31 @@ interface ProductoRow {
   precio: number;
 }
 
+interface BeneficioDisponible {
+  id: string;
+  codigo_canje: string;
+  titulo: string;
+  tipo: string;
+  valor_beneficio: number;
+}
+
+interface MiOrdenActiva {
+  id: string;
+  codigo_retiro: string;
+  tipo_entrega: string;
+  estado: string;
+  total: number;
+  prioridad: number;
+  beneficio_etiqueta: string | null;
+  descuento_aplicado: number;
+  created_at: string;
+}
+
 function PedirInner() {
   const supabase = createClient();
   const searchParams = useSearchParams();
   const mesaFromUrl = searchParams.get('mesa');
+  const beneficioFromUrl = searchParams.get('beneficio');
 
   const [eventoId, setEventoId] = useState<string | null>(null);
   const [eventoNombre, setEventoNombre] = useState('DEKO');
@@ -54,12 +80,15 @@ function PedirInner() {
   const [carrito, setCarrito] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [orderError, setOrderError] = useState<string | null>(null);
-  const [ordenConfirmada, setOrdenConfirmada] = useState<{
-    codigo: string;
-    total: number;
-    tipo: string;
-    expira: string;
-  } | null>(null);
+
+  // Beneficios nativos de ruleta disponibles para aplicar al pedido
+  const [beneficios, setBeneficios] = useState<BeneficioDisponible[]>([]);
+  const [selectedGiroId, setSelectedGiroId] = useState<string | null>(beneficioFromUrl);
+
+  // Fila automática y pedidos activos en vivo
+  const [misOrdenes, setMisOrdenes] = useState<MiOrdenActiva[]>([]);
+  const [ultimaPosicion, setUltimaPosicion] = useState<number | null>(null);
+  const [userId, setUserId] = useState<string | null>(null);
 
   const scannerRef = useRef<{ stop: () => Promise<void>; clear: () => void } | null>(null);
 
@@ -71,14 +100,76 @@ function PedirInner() {
   }, [mesaFromUrl]);
 
   useEffect(() => {
+    if (beneficioFromUrl) {
+      setSelectedGiroId(beneficioFromUrl);
+    }
+  }, [beneficioFromUrl]);
+
+  const cargarBeneficiosYOrdenes = useCallback(
+    async (evId: string, uid: string | null) => {
+      if (!uid) return;
+
+      const [{ data: gRows }, { data: oRows }] = await Promise.all([
+        supabase
+          .from('eko_ruleta_giros')
+          .select('id, codigo_canje, canjeado, eko_ruleta_premios(titulo, tipo, valor_beneficio)')
+          .eq('canjeado', false)
+          .order('created_at', { ascending: false })
+          .limit(15),
+        supabase
+          .from('ordenes')
+          .select(
+            'id, codigo_retiro, tipo_entrega, estado, total, prioridad, beneficio_etiqueta, descuento_aplicado, created_at'
+          )
+          .eq('evento_id', evId)
+          .eq('auth_user_id', uid)
+          .in('estado', ['PENDIENTE', 'PREPARANDO', 'LISTA'])
+          .order('created_at', { ascending: false })
+          .limit(5),
+      ]);
+
+      const mappedBeneficios: BeneficioDisponible[] = (gRows || [])
+        .map((g: Record<string, unknown>) => {
+          const p = g.eko_ruleta_premios as {
+            titulo?: string;
+            tipo?: string;
+            valor_beneficio?: number;
+          } | null;
+          return {
+            id: String(g.id),
+            codigo_canje: String(g.codigo_canje),
+            titulo: p?.titulo || 'Beneficio EKO',
+            tipo: p?.tipo || 'OTRO',
+            valor_beneficio: Number(p?.valor_beneficio || 0),
+          };
+        })
+        .filter((b) => getBenefitMeta(b.tipo, b.titulo).appliesToOrder);
+
+      setBeneficios(mappedBeneficios);
+      if (beneficioFromUrl && mappedBeneficios.some((b) => b.id === beneficioFromUrl)) {
+        setSelectedGiroId(beneficioFromUrl);
+      }
+
+      setMisOrdenes((oRows || []) as MiOrdenActiva[]);
+    },
+    [supabase, beneficioFromUrl]
+  );
+
+  useEffect(() => {
     async function load() {
-      const { data: ev } = await supabase
-        .from('eventos')
-        .select('*')
-        .eq('estado', 'ACTIVO')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const [{ data: ev }, { data: authData }] = await Promise.all([
+        supabase
+          .from('eventos')
+          .select('*')
+          .eq('estado', 'ACTIVO')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase.auth.getUser(),
+      ]);
+
+      const uid = authData.user?.id ?? null;
+      setUserId(uid);
 
       if (!ev) {
         setHayEvento(false);
@@ -103,10 +194,35 @@ function PedirInner() {
         .order('categoria', { ascending: true });
 
       setProductos((prods || []) as ProductoRow[]);
+      await cargarBeneficiosYOrdenes(ev.id, uid);
       setLoading(false);
     }
     load();
-  }, [supabase]);
+  }, [supabase, cargarBeneficiosYOrdenes]);
+
+  // Suscripción en tiempo real para actualizar estado de mis pedidos (PENDIENTE -> PREPARANDO -> LISTA)
+  useEffect(() => {
+    if (!eventoId || !userId) return;
+    const ch = supabase
+      .channel(`mis-ordenes-${eventoId}-${userId}`)
+      .on(
+        'postgres_changes',
+        {
+          event: '*',
+          schema: 'public',
+          table: 'ordenes',
+          filter: `auth_user_id=eq.${userId}`,
+        },
+        () => {
+          cargarBeneficiosYOrdenes(eventoId, userId);
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(ch);
+    };
+  }, [eventoId, userId, supabase, cargarBeneficiosYOrdenes]);
 
   const stopScanner = useCallback(async () => {
     try {
@@ -160,8 +276,31 @@ function PedirInner() {
     };
   }, []);
 
-  const total = productos.reduce((acc, p) => acc + (carrito[p.id] || 0) * Number(p.precio), 0);
+  const subtotal = productos.reduce((acc, p) => acc + (carrito[p.id] || 0) * Number(p.precio), 0);
   const totalItems = Object.values(carrito).reduce((a, b) => a + b, 0);
+
+  const activeBenefit = useMemo(
+    () => beneficios.find((b) => b.id === selectedGiroId) || null,
+    [beneficios, selectedGiroId]
+  );
+
+  const previewDiscount = useMemo(() => {
+    if (!activeBenefit || subtotal <= 0) return 0;
+    const meta = getBenefitMeta(activeBenefit.tipo, activeBenefit.titulo);
+    if (meta.tipo === 'DESCUENTO') {
+      const pct = extractDiscountPct(activeBenefit.titulo, activeBenefit.valor_beneficio);
+      return Math.round((subtotal * pct) / 100);
+    }
+    if (meta.tipo === 'TRAGO_GRATIS' || meta.tipo === 'SHOT_GRATIS') {
+      const selectedPrices = productos
+        .filter((p) => (carrito[p.id] || 0) > 0)
+        .map((p) => Number(p.precio));
+      return selectedPrices.length > 0 ? Math.min(...selectedPrices) : 0;
+    }
+    return 0;
+  }, [activeBenefit, subtotal, productos, carrito]);
+
+  const finalTotal = Math.max(0, subtotal - previewDiscount);
 
   function cambiarCantidad(id: string, delta: number) {
     setCarrito((prev) => ({
@@ -171,10 +310,15 @@ function PedirInner() {
   }
 
   async function confirmarPedido() {
-    if (!eventoId || total <= 0) return;
+    if (!eventoId || subtotal <= 0) return;
     if (tipoEntrega === 'MESA' && !mesaEscaneada) {
       setOrderError('Escanea primero el QR de tu mesa para pedir a mesa.');
       return;
+    }
+
+    // Solicita permiso de notificación para avisar cuando el pedido esté listo en barra
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      Notification.requestPermission().catch(() => {});
     }
 
     setSubmitting(true);
@@ -190,6 +334,7 @@ function PedirInner() {
       p_mesa_codigo: tipoEntrega === 'MESA' ? mesaEscaneada : null,
       p_metodo_pago: metodoPago,
       p_items: items,
+      p_giro_id: activeBenefit ? activeBenefit.id : null,
     });
 
     setSubmitting(false);
@@ -200,21 +345,39 @@ function PedirInner() {
     }
 
     const res = data as {
+      orden_id: string;
       codigo_retiro: string;
       total: number;
       tipo_entrega: string;
+      prioridad: number;
+      beneficio_etiqueta: string | null;
+      descuento: number;
+      posicion_fila: number;
     };
 
-    setOrdenConfirmada({
-      codigo: res.codigo_retiro,
-      total: Number(res.total),
-      tipo: res.tipo_entrega,
-      expira:
-        res.tipo_entrega === 'BARRA'
-          ? 'Muestra este QR o código de barras en barra (expira en 15 min)'
-          : `Orden ligada automáticamente a tu mesa ${mesaEscaneada}`,
-    });
+    setUltimaPosicion(res.posicion_fila ?? 1);
     setCarrito({});
+    setSelectedGiroId(null);
+
+    // Agregar inmediatamente al tracker local en caso de usuarios sin sesión o antes del realtime
+    setMisOrdenes((prev) => [
+      {
+        id: res.orden_id,
+        codigo_retiro: res.codigo_retiro,
+        tipo_entrega: res.tipo_entrega,
+        estado: 'PENDIENTE',
+        total: Number(res.total),
+        prioridad: Number(res.prioridad || 0),
+        beneficio_etiqueta: res.beneficio_etiqueta || null,
+        descuento_aplicado: Number(res.descuento || 0),
+        created_at: new Date().toISOString(),
+      },
+      ...prev.filter((o) => o.id !== res.orden_id),
+    ]);
+
+    if (eventoId && userId) {
+      cargarBeneficiosYOrdenes(eventoId, userId);
+    }
   }
 
   if (!loading && !hayEvento) {
@@ -242,11 +405,86 @@ function PedirInner() {
 
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 space-y-6 deko-enter">
+      {/* Tracker en vivo de pedidos del usuario en la fila de barra */}
+      {misOrdenes.length > 0 && (
+        <section className="space-y-3">
+          {misOrdenes.map((ord) => {
+            const isLista = ord.estado === 'LISTA';
+            const isPrep = ord.estado === 'PREPARANDO';
+            return (
+              <div
+                key={ord.id}
+                className={`deko-card deko-card-pop p-5 flex flex-col items-center justify-between gap-4 sm:flex-row ${
+                  isLista
+                    ? 'border-2 border-[#C9F72D] bg-[#C9F72D]/15 shadow-[0_0_24px_rgba(201,247,45,0.28)]'
+                    : ord.prioridad > 0
+                      ? 'border-2 border-[#C9F72D]/60 bg-[#C9F72D]/[0.06]'
+                      : 'border-[#BD9945]/70 bg-[#BD9945]/10'
+                }`}
+              >
+                <div className="space-y-2 text-center sm:text-left">
+                  <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                    <span
+                      className={`inline-flex items-center gap-1 rounded-full px-3 py-0.5 text-[10px] font-extrabold tracking-widest ${
+                        isLista
+                          ? 'bg-[#C9F72D] text-black'
+                          : isPrep
+                            ? 'bg-[#6ABD45]/20 border border-[#6ABD45] text-[#6ABD45]'
+                            : 'bg-[#BD9945]/20 border border-[#BD9945] text-[#BD9945]'
+                      }`}
+                    >
+                      {isLista && <BellRing className="h-3 w-3" />}
+                      {isLista
+                        ? '¡LISTO PARA RECOGER!'
+                        : isPrep
+                          ? 'EN PREPARACIÓN'
+                          : `EN FILA${ultimaPosicion ? ` · #${ultimaPosicion}` : ''}`}
+                    </span>
+                    {ord.prioridad > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#C9F72D] px-2.5 py-0.5 text-[10px] font-extrabold text-black">
+                        <Zap className="h-3 w-3" />
+                        SIN FILA · PRIORIDAD #1
+                      </span>
+                    )}
+                    {ord.beneficio_etiqueta && ord.prioridad === 0 && (
+                      <span className="rounded-full border border-[#6ABD45] px-2.5 py-0.5 text-[10px] font-bold text-[#6ABD45]">
+                        {ord.beneficio_etiqueta}
+                      </span>
+                    )}
+                  </div>
+
+                  <p className="disp text-2xl text-[#EBF1FF]">{ord.codigo_retiro}</p>
+                  <p className="text-xs text-[#EBF1FF]/80">
+                    Total: <strong className="text-[#C9F72D]">${ord.total} MXN</strong>
+                    {ord.descuento_aplicado > 0 && (
+                      <span className="ml-1.5 text-[#6ABD45]">
+                        (ahorraste ${ord.descuento_aplicado})
+                      </span>
+                    )}
+                  </p>
+                  <p className="inline-flex items-center gap-1.5 text-xs text-[#EBF1FF]/75">
+                    <Clock className="h-3.5 w-3.5 text-[#C9F72D]" />
+                    {isLista
+                      ? 'Pasa directo a barra y muestra este código para recoger.'
+                      : 'Agregado automático a la fila de barra. Te avisaremos en cuanto esté listo.'}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-center gap-3">
+                  <QrCodeBox value={ord.codigo_retiro} size={112} label={ord.codigo_retiro} />
+                  <BarcodeBox value={ord.codigo_retiro} caption="RETIRO BARRA" />
+                </div>
+              </div>
+            );
+          })}
+        </section>
+      )}
+
       <section className="deko-card deko-bracket p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-[10px] font-bold tracking-[0.22em] text-[#6ABD45]">
-              [ PEDIDOS EN VIVO ]
+              [ PEDIDOS EN VIVO · FILA AUTOMÁTICA ]
             </p>
             <h1 className="disp mt-1 text-2xl sm:text-3xl text-[#EBF1FF]">{eventoNombre}</h1>
             <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-[#EBF1FF]/65">
@@ -259,7 +497,7 @@ function PedirInner() {
             <button
               type="button"
               onClick={() => setTipoEntrega('MESA')}
-              className={`rounded-xl border px-4 py-2 text-[11px] font-bold tracking-wider transition active:scale-[0.97] ${
+              className={`min-h-[44px] rounded-xl border px-4 py-2 text-xs font-bold tracking-wider transition active:scale-[0.97] ${
                 tipoEntrega === 'MESA'
                   ? 'border-[#6ABD45] bg-[#6ABD45] text-black'
                   : 'border-[#067432] text-[#EBF1FF]/75 hover:border-[#6ABD45]'
@@ -270,7 +508,7 @@ function PedirInner() {
             <button
               type="button"
               onClick={() => setTipoEntrega('BARRA')}
-              className={`rounded-xl border px-4 py-2 text-[11px] font-bold tracking-wider transition active:scale-[0.97] ${
+              className={`min-h-[44px] rounded-xl border px-4 py-2 text-xs font-bold tracking-wider transition active:scale-[0.97] ${
                 tipoEntrega === 'BARRA'
                   ? 'border-[#BD9945] bg-[#BD9945] text-black'
                   : 'border-[#067432] text-[#EBF1FF]/75 hover:border-[#BD9945]'
@@ -281,7 +519,6 @@ function PedirInner() {
           </div>
         </div>
 
-        {/* Estado de Mesa: SOLO por escaneo QR (sin selector manual) */}
         {tipoEntrega === 'MESA' && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#067432]/40 pt-3">
             {mesaEscaneada ? (
@@ -301,9 +538,9 @@ function PedirInner() {
             <button
               type="button"
               onClick={toggleMesaScanner}
-              className="inline-flex items-center gap-1.5 rounded-xl bg-[#C9F72D] px-3.5 py-2 text-[11px] font-bold uppercase text-black transition active:scale-[0.97]"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[#C9F72D] px-4 py-2.5 text-xs font-bold uppercase text-black transition active:scale-[0.97]"
             >
-              {scannerOpen ? <CameraOff className="h-3.5 w-3.5" /> : <Camera className="h-3.5 w-3.5" />}
+              {scannerOpen ? <CameraOff className="h-4 w-4" /> : <Camera className="h-4 w-4" />}
               {scannerOpen ? 'Cerrar cámara' : mesaEscaneada ? 'Cambiar mesa (QR)' : 'Escanear QR de mesa'}
             </button>
           </div>
@@ -314,6 +551,63 @@ function PedirInner() {
         </div>
         {scanError && <p className="text-xs text-[#BD9945]">{scanError}</p>}
       </section>
+
+      {/* Selector de beneficios ganados en la ruleta EKO */}
+      {beneficios.length > 0 && (
+        <section className="deko-card border-[#C9F72D]/50 bg-[#C9F72D]/[0.04] p-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="inline-flex items-center gap-1.5 text-xs font-bold tracking-widest text-[#C9F72D]">
+              <Sparkles className="h-4 w-4" />
+              APLICA UN BENEFICIO DE TU RULETA ({beneficios.length})
+            </p>
+            {selectedGiroId && (
+              <button
+                type="button"
+                data-compact="true"
+                onClick={() => setSelectedGiroId(null)}
+                className="rounded-lg border border-white/20 px-2.5 py-1 text-[10px] text-[#EBF1FF]/70 hover:text-white"
+              >
+                No usar ahora
+              </button>
+            )}
+          </div>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {beneficios.map((b) => {
+              const meta = getBenefitMeta(b.tipo, b.titulo);
+              const selected = selectedGiroId === b.id;
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  onClick={() => setSelectedGiroId(selected ? null : b.id)}
+                  className={`flex min-h-[54px] items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
+                    selected
+                      ? 'border-[#C9F72D] bg-[#C9F72D]/15 shadow-[0_0_16px_rgba(201,247,45,0.2)]'
+                      : 'border-[#067432]/60 bg-black/60 hover:border-[#6ABD45]'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-lg shrink-0">{meta.icon}</span>
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-[#EBF1FF] truncate">{b.titulo}</p>
+                      <p className="text-[10px] text-[#EBF1FF]/65 truncate">{meta.description}</p>
+                    </div>
+                  </div>
+                  <span
+                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
+                      selected
+                        ? 'border-[#C9F72D] bg-[#C9F72D] text-black'
+                        : 'border-white/25 text-transparent'
+                    }`}
+                  >
+                    <Check className="h-3.5 w-3.5" />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Bento Grid de Menú */}
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -348,19 +642,19 @@ function PedirInner() {
                       type="button"
                       onClick={() => cambiarCantidad(prod.id, -1)}
                       disabled={qty === 0}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/20 text-[#EBF1FF] transition active:scale-90 disabled:opacity-30"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/20 text-[#EBF1FF] transition active:scale-90 disabled:opacity-30"
                       aria-label="Restar"
                     >
-                      <Minus className="h-3.5 w-3.5" />
+                      <Minus className="h-4 w-4" />
                     </button>
-                    <span className="w-6 text-center text-xs font-bold">{qty}</span>
+                    <span className="w-7 text-center text-sm font-bold">{qty}</span>
                     <button
                       type="button"
                       onClick={() => cambiarCantidad(prod.id, 1)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#6ABD45] text-black transition active:scale-90"
+                      className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#6ABD45] text-black transition active:scale-90"
                       aria-label="Sumar"
                     >
-                      <Plus className="h-3.5 w-3.5" />
+                      <Plus className="h-4 w-4" />
                     </button>
                   </div>
                 </div>
@@ -379,7 +673,7 @@ function PedirInner() {
                 key={m}
                 type="button"
                 onClick={() => setMetodoPago(m)}
-                className={`rounded-lg border px-3 py-1.5 text-[10px] font-bold tracking-wider transition active:scale-[0.97] ${
+                className={`min-h-[44px] rounded-xl border px-3.5 py-2 text-xs font-bold tracking-wider transition active:scale-[0.97] ${
                   metodoPago === m
                     ? 'border-[#EBF1FF] bg-[#EBF1FF] text-black'
                     : 'border-white/20 text-[#EBF1FF]/70'
@@ -389,40 +683,27 @@ function PedirInner() {
               </button>
             ))}
           </div>
+          {activeBenefit && (
+            <p className="text-xs font-bold text-[#C9F72D]">
+              Beneficio activo: {activeBenefit.titulo}
+              {previewDiscount > 0 ? ` (−$${previewDiscount} MXN)` : ' (Prioridad #1 en barra)'}
+            </p>
+          )}
           {orderError && <p className="text-xs text-[#BD9945]">{orderError}</p>}
         </div>
 
         <button
           type="button"
           onClick={confirmarPedido}
-          disabled={submitting || total <= 0 || (tipoEntrega === 'MESA' && !mesaEscaneada)}
-          className="inline-flex items-center gap-2 rounded-xl bg-[#6ABD45] px-6 py-3.5 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.97] disabled:opacity-35"
+          disabled={submitting || subtotal <= 0 || (tipoEntrega === 'MESA' && !mesaEscaneada)}
+          className="inline-flex min-h-[52px] w-full sm:w-auto items-center justify-center gap-2 rounded-xl bg-[#6ABD45] px-7 py-3.5 text-sm font-bold uppercase tracking-wider text-black transition active:scale-[0.97] disabled:opacity-35"
         >
           <GlassWater className="h-4 w-4" />
           {submitting
-            ? 'Enviando...'
-            : `Ordenar ${totalItems > 0 ? `(${totalItems})` : ''} · $${total} MXN`}
+            ? 'Enviando a fila...'
+            : `Ordenar ${totalItems > 0 ? `(${totalItems})` : ''} · $${finalTotal} MXN`}
         </button>
       </section>
-
-      {ordenConfirmada && (
-        <section className="deko-card deko-card-pop border-[#BD9945] bg-[#BD9945]/10 p-6 flex flex-col items-center justify-between gap-4 sm:flex-row">
-          <div className="space-y-1.5 text-center sm:text-left">
-            <p className="text-[10px] font-bold tracking-widest text-[#BD9945]">
-              ORDEN ENVIADA · ${ordenConfirmada.total} MXN
-            </p>
-            <p className="disp text-2xl">{ordenConfirmada.codigo}</p>
-            <p className="inline-flex items-center gap-1.5 text-xs text-[#EBF1FF]/80">
-              <Clock className="h-3.5 w-3.5 text-[#BD9945]" />
-              {ordenConfirmada.expira}
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-3">
-            <QrCodeBox value={ordenConfirmada.codigo} size={120} label={ordenConfirmada.codigo} />
-            <BarcodeBox value={ordenConfirmada.codigo} caption="RETIRO BARRA" />
-          </div>
-        </section>
-      )}
     </main>
   );
 }

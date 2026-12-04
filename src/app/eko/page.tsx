@@ -1,17 +1,20 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useEkoAudio } from '@/components/EkoAudioProvider';
 import { BarcodeBox } from '@/components/BarcodeBox';
 import { EkoRouletteWheel } from '@/components/EkoRouletteWheel';
-import { Headphones, Sparkles, Play, Pause, Radio, RefreshCw } from 'lucide-react';
+import { getBenefitMeta } from '@/lib/beneficios-nativos';
+import { ArrowRight, Headphones, Sparkles, Play, Pause, Radio, RefreshCw, Zap } from 'lucide-react';
 
 interface PremioRow {
   id: string;
   titulo: string;
   tipo: string;
   stock: number;
+  valor_beneficio?: number;
 }
 
 interface GiroRow {
@@ -20,6 +23,7 @@ interface GiroRow {
   canjeado: boolean;
   canjeado_at: string | null;
   premio_titulo: string;
+  premio_tipo: string;
 }
 
 export default function EkoPage() {
@@ -50,7 +54,12 @@ export default function EkoPage() {
   const [giros, setGiros] = useState<GiroRow[]>([]);
   const [girando, setGirando] = useState(false);
   const [ruletaError, setRuletaError] = useState<string | null>(null);
-  const [ultimoPremio, setUltimoPremio] = useState<{ titulo: string; codigo: string } | null>(null);
+  const [ultimoPremio, setUltimoPremio] = useState<{
+    giroId: string;
+    titulo: string;
+    tipo: string;
+    codigo: string;
+  } | null>(null);
   const [wheelRotation, setWheelRotation] = useState(0);
   const [winningIndex, setWinningIndex] = useState<number | null>(null);
   const spinTimeoutRef = useRef<number | null>(null);
@@ -59,7 +68,7 @@ export default function EkoPage() {
     if (!eventoId) return;
     const { data: pRows } = await supabase
       .from('eko_ruleta_premios')
-      .select('id, titulo, tipo, stock')
+      .select('id, titulo, tipo, stock, valor_beneficio')
       .eq('evento_id', eventoId)
       .order('peso', { ascending: false });
 
@@ -67,18 +76,19 @@ export default function EkoPage() {
 
     const { data: gRows } = await supabase
       .from('eko_ruleta_giros')
-      .select('id, codigo_canje, canjeado, canjeado_at, eko_ruleta_premios(titulo)')
+      .select('id, codigo_canje, canjeado, canjeado_at, eko_ruleta_premios(titulo, tipo)')
       .order('created_at', { ascending: false })
-      .limit(10);
+      .limit(12);
 
     const mapped: GiroRow[] = (gRows || []).map((g: Record<string, unknown>) => {
-      const p = g.eko_ruleta_premios as { titulo?: string } | null;
+      const p = g.eko_ruleta_premios as { titulo?: string; tipo?: string } | null;
       return {
         id: String(g.id),
         codigo_canje: String(g.codigo_canje),
         canjeado: Boolean(g.canjeado),
         canjeado_at: g.canjeado_at ? String(g.canjeado_at) : null,
         premio_titulo: p?.titulo || 'Premio EKO',
+        premio_tipo: p?.tipo || 'OTRO',
       };
     });
     setGiros(mapped);
@@ -112,8 +122,10 @@ export default function EkoPage() {
     }
 
     const res = data as {
+      giro_id: string;
       codigo_canje: string;
       premio_titulo: string;
+      premio_tipo: string;
       tickets_restantes: number;
     };
 
@@ -124,9 +136,8 @@ export default function EkoPage() {
     );
     const targetIdx = foundIdx >= 0 ? foundIdx : 0;
 
-    // Alinea el centro del gajo ganador exactamente bajo el puntero superior (0 deg / 12 en punto)
     const sliceCenterDeg = targetIdx * sliceAngle + sliceAngle / 2;
-    const jitter = (Math.random() - 0.5) * sliceAngle * 0.45;
+    const jitter = (Math.random() - 0.5) * sliceAngle * 0.42;
     const desiredMod = (360 - ((sliceCenterDeg + jitter) % 360) + 360) % 360;
 
     setWheelRotation((prev) => {
@@ -141,13 +152,19 @@ export default function EkoPage() {
     spinTimeoutRef.current = window.setTimeout(() => {
       setGirando(false);
       setWinningIndex(targetIdx);
-      setUltimoPremio({ titulo: res.premio_titulo, codigo: res.codigo_canje });
+      setUltimoPremio({
+        giroId: res.giro_id,
+        titulo: res.premio_titulo,
+        tipo: res.premio_tipo,
+        codigo: res.codigo_canje,
+      });
       cargarRuleta();
     }, 4650);
   }
 
   const mm = String(Math.floor(segundosTotales / 60)).padStart(2, '0');
   const ss = String(segundosTotales % 60).padStart(2, '0');
+  const ultimoMeta = ultimoPremio ? getBenefitMeta(ultimoPremio.tipo, ultimoPremio.titulo) : null;
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-6 space-y-6 deko-enter">
@@ -241,9 +258,9 @@ export default function EkoPage() {
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-[#C9F72D]" />
-            <h2 className="disp text-lg">RULETA DE PREMIOS</h2>
+            <h2 className="disp text-lg">RULETA DE BENEFICIOS</h2>
           </div>
-          <span className="rounded-lg border border-[#C9F72D]/40 bg-[#C9F72D]/15 px-3 py-1 text-xs font-bold text-[#C9F72D]">
+          <span className="rounded-lg border border-[#C9F72D]/40 bg-[#C9F72D]/15 px-3 py-1.5 text-xs font-bold text-[#C9F72D]">
             {tickets} {tickets === 1 ? 'ticket' : 'tickets'}
           </span>
         </div>
@@ -270,61 +287,113 @@ export default function EkoPage() {
           </button>
         </div>
 
-        {ultimoPremio && (
-          <div className="deko-card-pop rounded-xl border border-[#C9F72D]/50 bg-[#C9F72D]/10 p-4 space-y-3 text-center">
-            <p className="text-xs text-[#C9F72D]">
-              Ganaste: <strong>{ultimoPremio.titulo}</strong>. Muestra este código de barras en
-              barra (un solo uso):
-            </p>
-            <BarcodeBox value={ultimoPremio.codigo} caption={ultimoPremio.titulo} />
+        {ultimoPremio && ultimoMeta && (
+          <div className="deko-card-pop rounded-2xl border-2 border-[#C9F72D]/70 bg-[#C9F72D]/10 p-5 space-y-4 text-center">
+            <div className="space-y-1">
+              <span
+                className="inline-block rounded-full border px-3 py-0.5 text-[10px] font-extrabold tracking-widest"
+                style={{ borderColor: ultimoMeta.accent, color: ultimoMeta.accent }}
+              >
+                {ultimoMeta.badge}
+              </span>
+              <p className="disp text-xl text-[#EBF1FF] pt-1">
+                ¡Ganaste: {ultimoPremio.titulo}!
+              </p>
+              <p className="text-xs text-[#EBF1FF]/75">{ultimoMeta.description}</p>
+            </div>
+
+            {ultimoMeta.appliesToOrder && (
+              <div className="flex justify-center">
+                <Link
+                  href={`/?beneficio=${ultimoPremio.giroId}`}
+                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#C9F72D] px-6 py-3 text-xs font-extrabold uppercase tracking-wider text-black shadow-[0_0_20px_rgba(201,247,45,0.4)] transition active:scale-[0.97]"
+                >
+                  <Zap className="h-4 w-4" />
+                  {ultimoMeta.actionLabel}
+                  <ArrowRight className="h-4 w-4" />
+                </Link>
+              </div>
+            )}
+
+            <div className="pt-1">
+              <BarcodeBox value={ultimoPremio.codigo} caption={ultimoPremio.titulo} />
+            </div>
           </div>
         )}
 
         {premios.length > 0 && (
-          <div className="grid gap-2 border-t border-[#067432]/40 pt-4 sm:grid-cols-2">
-            {premios.map((p, idx) => (
-              <div
-                key={p.id}
-                className={`flex items-center justify-between rounded-xl border px-3 py-2 text-xs transition ${
-                  winningIndex === idx && !girando
-                    ? 'border-[#C9F72D] bg-[#C9F72D]/10'
-                    : 'border-[#067432]/50 bg-black/60'
-                }`}
-              >
-                <span className="font-semibold truncate pr-2">{p.titulo}</span>
-                <span className="text-[10px] text-[#EBF1FF]/55 shrink-0">
-                  Stock: {p.stock}
-                </span>
-              </div>
-            ))}
+          <div className="grid gap-2.5 border-t border-[#067432]/40 pt-4 sm:grid-cols-2">
+            {premios.map((p, idx) => {
+              const meta = getBenefitMeta(p.tipo, p.titulo);
+              return (
+                <div
+                  key={p.id}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs transition ${
+                    winningIndex === idx && !girando
+                      ? 'border-[#C9F72D] bg-[#C9F72D]/10'
+                      : 'border-[#067432]/50 bg-black/60'
+                  }`}
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="text-base shrink-0">{meta.icon}</span>
+                    <div className="min-w-0">
+                      <p className="font-semibold truncate">{p.titulo}</p>
+                      <p className="text-[10px]" style={{ color: meta.accent }}>
+                        {meta.appliesToOrder ? 'Integrado con Pedir' : 'Canje en barra'}
+                      </p>
+                    </div>
+                  </div>
+                  <span className="text-[10px] text-[#EBF1FF]/55 shrink-0">
+                    Stock: {p.stock}
+                  </span>
+                </div>
+              );
+            })}
           </div>
         )}
       </section>
 
       {giros.length > 0 && (
         <section className="deko-card p-6 space-y-4">
-          <h2 className="disp text-lg">TUS PREMIOS PARA CANJE EN BARRA</h2>
+          <h2 className="disp text-lg">TUS BENEFICIOS GANADOS</h2>
           <div className="space-y-4">
-            {giros.map((g) => (
-              <div
-                key={g.id}
-                className="flex flex-col items-center justify-between gap-4 rounded-xl border border-[#067432]/50 bg-black/60 p-4 sm:flex-row"
-              >
-                <div className="space-y-1 text-center sm:text-left">
-                  <p className="text-sm font-bold">{g.premio_titulo}</p>
-                  <span
-                    className={`inline-block rounded-lg border px-2.5 py-0.5 text-[10px] font-bold ${
-                      g.canjeado
-                        ? 'border-white/20 text-[#EBF1FF]/45'
-                        : 'border-[#C9F72D]/60 text-[#C9F72D]'
-                    }`}
-                  >
-                    {g.canjeado ? 'CANJEADO EN BARRA' : 'DISPONIBLE · 1 USO'}
-                  </span>
+            {giros.map((g) => {
+              const meta = getBenefitMeta(g.premio_tipo, g.premio_titulo);
+              return (
+                <div
+                  key={g.id}
+                  className="flex flex-col items-center justify-between gap-4 rounded-xl border border-[#067432]/50 bg-black/60 p-4 sm:flex-row"
+                >
+                  <div className="space-y-1.5 text-center sm:text-left">
+                    <p className="text-sm font-bold flex items-center justify-center sm:justify-start gap-2">
+                      <span>{meta.icon}</span>
+                      <span>{g.premio_titulo}</span>
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                      <span
+                        className={`inline-block rounded-lg border px-2.5 py-0.5 text-[10px] font-bold ${
+                          g.canjeado
+                            ? 'border-white/20 text-[#EBF1FF]/45'
+                            : 'border-[#C9F72D]/60 text-[#C9F72D]'
+                        }`}
+                      >
+                        {g.canjeado ? 'CANJEADO' : 'DISPONIBLE · 1 USO'}
+                      </span>
+                      {!g.canjeado && meta.appliesToOrder && (
+                        <Link
+                          href={`/?beneficio=${g.id}`}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#C9F72D] px-3.5 py-1.5 text-[11px] font-extrabold uppercase text-black"
+                        >
+                          <Zap className="h-3.5 w-3.5" />
+                          Usar en Pedir
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                  {!g.canjeado && <BarcodeBox value={g.codigo_canje} />}
                 </div>
-                {!g.canjeado && <BarcodeBox value={g.codigo_canje} />}
-              </div>
-            ))}
+              );
+            })}
           </div>
         </section>
       )}

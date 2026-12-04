@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
-import { AlertTriangle, Camera, CameraOff, CheckCircle2, QrCode, RefreshCw } from 'lucide-react';
+import { AlertTriangle, Camera, CameraOff, CheckCircle2, QrCode, RefreshCw, Zap } from 'lucide-react';
 
 interface OrdenRow {
   id: string;
@@ -11,6 +11,9 @@ interface OrdenRow {
   estado: string;
   total: number;
   metodo_pago: string;
+  prioridad: number;
+  beneficio_etiqueta: string | null;
+  descuento_aplicado: number;
   created_at: string;
   mesa_codigo?: string | null;
   items: { nombre: string; cantidad: number; producto_id: string }[];
@@ -61,7 +64,7 @@ export function BarraStaffClient({ soloMesas = false }: { soloMesas?: boolean })
         supabase
           .from('ordenes')
           .select(
-            'id, tipo_entrega, codigo_retiro, estado, total, metodo_pago, created_at, mesas(codigo), orden_items(cantidad, producto_id, productos_menu(nombre))'
+            'id, tipo_entrega, codigo_retiro, estado, total, metodo_pago, prioridad, beneficio_etiqueta, descuento_aplicado, created_at, mesas(codigo), orden_items(cantidad, producto_id, productos_menu(nombre))'
           )
           .eq('evento_id', ev.id)
           .order('created_at', { ascending: false })
@@ -91,6 +94,9 @@ export function BarraStaffClient({ soloMesas = false }: { soloMesas?: boolean })
         estado: String(o.estado),
         total: Number(o.total || 0),
         metodo_pago: String(o.metodo_pago || 'EFECTIVO'),
+        prioridad: Number(o.prioridad || 0),
+        beneficio_etiqueta: o.beneficio_etiqueta ? String(o.beneficio_etiqueta) : null,
+        descuento_aplicado: Number(o.descuento_aplicado || 0),
         created_at: String(o.created_at),
         mesa_codigo: m?.codigo || null,
         items: rawItems.map((it) => {
@@ -104,7 +110,14 @@ export function BarraStaffClient({ soloMesas = false }: { soloMesas?: boolean })
       };
     });
 
-    setOrdenes(soloMesas ? mappedOrdenes.filter((o) => o.tipo_entrega === 'MESA') : mappedOrdenes);
+    const sortedOrdenes = [...mappedOrdenes].sort((a, b) => {
+      const aDone = a.estado === 'ENTREGADA' ? 1 : 0;
+      const bDone = b.estado === 'ENTREGADA' ? 1 : 0;
+      if (aDone !== bDone) return aDone - bDone;
+      if (b.prioridad !== a.prioridad) return b.prioridad - a.prioridad;
+      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    });
+    setOrdenes(soloMesas ? sortedOrdenes.filter((o) => o.tipo_entrega === 'MESA') : sortedOrdenes);
 
     const recMap = new Map<string, { nombre: string; cantidad: number; unidad: string }[]>();
     (recRows || []).forEach((r: Record<string, unknown>) => {
@@ -296,21 +309,42 @@ export function BarraStaffClient({ soloMesas = false }: { soloMesas?: boolean })
               No hay órdenes activas en este momento. Haz un pedido de prueba desde Pedir (`/`).
             </p>
           ) : (
-            ordenesFiltradas.map((ord) => (
+            ordenesFiltradas.map((ord, idx) => (
               <div
                 key={ord.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#067432]/60 bg-black/60 p-4 text-xs"
+                className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4 text-xs ${
+                  ord.prioridad > 0 && ord.estado !== 'ENTREGADA'
+                    ? 'border-2 border-[#C9F72D] bg-[#C9F72D]/10 shadow-[0_0_18px_rgba(201,247,45,0.2)]'
+                    : 'border-[#067432]/60 bg-black/60'
+                }`}
               >
-                <div className="space-y-0.5">
-                  <p className="flex items-center gap-2 font-bold">
+                <div className="space-y-1">
+                  <p className="flex flex-wrap items-center gap-2 font-bold">
+                    {ord.estado !== 'ENTREGADA' && (
+                      <span className="rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-mono text-[#EBF1FF]">
+                        #{idx + 1}
+                      </span>
+                    )}
                     <QrCode className="h-3.5 w-3.5 text-[#6ABD45]" />
                     {ord.tipo_entrega === 'MESA'
                       ? `Mesa ${ord.mesa_codigo || 'QR'} · ${ord.codigo_retiro}`
                       : `Barra · ${ord.codigo_retiro}`}
+                    {ord.prioridad > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-[#C9F72D] px-2.5 py-0.5 text-[10px] font-extrabold text-black">
+                        <Zap className="h-3 w-3" />
+                        SIN FILA · PRIMERO
+                      </span>
+                    )}
+                    {ord.beneficio_etiqueta && ord.prioridad === 0 && (
+                      <span className="rounded-full border border-[#6ABD45] px-2 py-0.5 text-[10px] font-bold text-[#6ABD45]">
+                        {ord.beneficio_etiqueta}
+                      </span>
+                    )}
                   </p>
                   <p className="text-[11px] text-[#EBF1FF]/70">
                     {ord.items.map((i) => `${i.cantidad}x ${i.nombre}`).join(', ')} · ${ord.total}{' '}
                     MXN ({ord.metodo_pago})
+                    {ord.descuento_aplicado > 0 ? ` · Desc: -$${ord.descuento_aplicado}` : ''}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
