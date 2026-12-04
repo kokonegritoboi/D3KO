@@ -718,3 +718,76 @@ html[data-theme="tema-2"] ::-webkit-scrollbar-thumb {
   background-color: #34B6F4;
   border-radius: 9999px;
 }
+
+/* ==========================================================================
+   TARJETAS DE BENEFICIOS EN PEDIR (CONSISTENTES EN TERMINAL Y WII, CLARO/OSCURO)
+   ========================================================================== */
+html[data-theme="tema-1"] .deko-benefit-card {
+  background-color: #040E07 !important;
+  border: 2px solid #067432 !important;
+  color: #EBF1FF !important;
+}
+
+html[data-theme="tema-1"] .deko-benefit-card-selected {
+  background-color: #102B11 !important;
+  border: 2px solid #C9F72D !important;
+  box-shadow: 3px 3px 0px #C9F72D !important;
+}
+
+html[data-theme="tema-1"] .deko-benefit-check-on {
+  background-color: #C9F72D !important;
+  border-color: #C9F72D !important;
+  color: #000000 !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] .deko-benefit-card {
+  background-color: #FFFFFF !important;
+  border: 2px solid #10182B !important;
+  color: #10182B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] .deko-benefit-card-selected {
+  background-color: #DFF7BE !important;
+  border: 2px solid #06632B !important;
+  box-shadow: 3px 3px 0px #10182B !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] .deko-benefit-card {
+  border-radius: 18px !important;
+  background: linear-gradient(180deg, #FFFFFF 0%, #EFF4FA 100%) !important;
+  border: 2px solid #C2CFE0 !important;
+  color: #2B3645 !important;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 2px 6px rgba(43, 54, 69, 0.08) !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] .deko-benefit-card-selected {
+  background: linear-gradient(180deg, #E8F7FF 0%, #D3EEFE 100%) !important;
+  border: 2px solid #34B6F4 !important;
+  box-shadow: 0 0 0 3px rgba(52, 182, 244, 0.25) !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] .deko-benefit-check-on {
+  background-color: #0095E0 !important;
+  border-color: #0082C6 !important;
+  color: #FFFFFF !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] .deko-benefit-card {
+  border-radius: 18px !important;
+  background: linear-gradient(180deg, #1B2B42 0%, #121E30 100%) !important;
+  border: 2px solid #2C4463 !important;
+  color: #EDF4FC !important;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.3) !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] .deko-benefit-card-selected {
+  background: linear-gradient(180deg, #103A5C 0%, #0B2942 100%) !important;
+  border: 2px solid #38BDF8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25) !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] .deko-benefit-check-on {
+  background-color: #38BDF8 !important;
+  border-color: #7DD3FC !important;
+  color: #031524 !important;
+}

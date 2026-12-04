@@ -550,62 +550,88 @@ function PedirInner() {
         {scanError && <p className="text-xs text-[#BD9945]">{scanError}</p>}
       </section>
 
-      {/* Selector de beneficios ganados en la ruleta EKO */}
-      {beneficios.length > 0 && (
-        <section className="deko-card border-[#C9F72D]/50 bg-[#C9F72D]/[0.04] p-5 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <p className="inline-flex items-center gap-1.5 text-xs font-bold tracking-widest text-[#C9F72D]">
-              <Sparkles className="h-4 w-4" />
-              APLICA UN BENEFICIO DE TU RULETA ({beneficios.length})
-            </p>
-            {selectedGiroId && (
-              <button
-                type="button"
-                data-compact="true"
-                onClick={() => setSelectedGiroId(null)}
-                className="rounded-lg border border-white/20 px-2.5 py-1 text-[10px] text-[#EBF1FF]/70 hover:text-white"
-              >
-                No usar ahora
-              </button>
-            )}
-          </div>
-          <div className="grid gap-2 sm:grid-cols-2">
-            {beneficios.map((b) => {
-              const meta = getBenefitMeta(b.tipo, b.titulo);
-              const selected = selectedGiroId === b.id;
-              return (
+      {/* Selector de beneficios ganados en la ruleta EKO (agrupados por tipo, sin desbordes en móvil) */}
+      {beneficios.length > 0 && (() => {
+        const grouped = Array.from(
+          beneficios.reduce((map, b) => {
+            const key = `${b.tipo}::${b.titulo}`;
+            const curr = map.get(key);
+            if (!curr) {
+              map.set(key, { sample: b, ids: [b.id] });
+            } else {
+              curr.ids.push(b.id);
+            }
+            return map;
+          }, new Map<string, { sample: BeneficioDisponible; ids: string[] }>())
+            .values()
+        );
+
+        return (
+          <section className="deko-card p-4 sm:p-5 space-y-3 overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="inline-flex items-center gap-1.5 text-xs font-bold tracking-wider text-[#C9F72D]">
+                <Sparkles className="h-4 w-4 shrink-0" />
+                <span>Aplica un beneficio ({beneficios.length})</span>
+              </p>
+              {selectedGiroId && (
                 <button
-                  key={b.id}
                   type="button"
-                  onClick={() => setSelectedGiroId(selected ? null : b.id)}
-                  className={`flex min-h-[54px] items-center justify-between gap-3 rounded-xl border p-3 text-left transition ${
-                    selected
-                      ? 'border-[#C9F72D] bg-[#C9F72D]/15 shadow-[0_0_16px_rgba(201,247,45,0.2)]'
-                      : 'border-[#067432]/60 bg-black/60 hover:border-[#6ABD45]'
-                  }`}
+                  data-compact="true"
+                  onClick={() => setSelectedGiroId(null)}
+                  className="px-3 py-1 text-[11px] font-bold opacity-85 hover:opacity-100"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-lg shrink-0">{meta.icon}</span>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-[#EBF1FF] truncate">{b.titulo}</p>
-                      <p className="text-[10px] text-[#EBF1FF]/65 truncate">{meta.description}</p>
-                    </div>
-                  </div>
-                  <span
-                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border ${
-                      selected
-                        ? 'border-[#C9F72D] bg-[#C9F72D] text-black'
-                        : 'border-white/25 text-transparent'
+                  Quitar beneficio
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {grouped.map(({ sample, ids }) => {
+                const meta = getBenefitMeta(sample.tipo, sample.titulo);
+                const selected = Boolean(selectedGiroId && ids.includes(selectedGiroId));
+                return (
+                  <button
+                    key={sample.id}
+                    type="button"
+                    onClick={() => setSelectedGiroId(selected ? null : ids[0])}
+                    className={`deko-benefit-card flex w-full min-h-[60px] items-center justify-between gap-3 p-3 text-left overflow-hidden ${
+                      selected ? 'deko-benefit-card-selected' : ''
                     }`}
                   >
-                    <Check className="h-3.5 w-3.5" />
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
+                    <div className="flex min-w-0 flex-1 items-center gap-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-current/20 text-lg">
+                        {meta.icon}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <p className="text-xs font-extrabold leading-snug truncate">
+                            {sample.titulo}
+                          </p>
+                          {ids.length > 1 && (
+                            <span className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-extrabold bg-current/15">
+                              ×{ids.length}
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-0.5 text-[11px] opacity-70 truncate">
+                          {meta.description}
+                        </p>
+                      </div>
+                    </div>
+                    <span
+                      className={`deko-benefit-check flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-2 ${
+                        selected ? 'deko-benefit-check-on' : 'opacity-35'
+                      }`}
+                    >
+                      <Check className="h-3.5 w-3.5" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
 
       {/* Bento Grid de Menú */}
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
