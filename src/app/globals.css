@@ -221,6 +221,7 @@ html[data-theme="tema-1"][data-mode="light"] h3 {
   text-shadow: 2px 2px 0px rgba(16, 24, 43, 0.14) !important;
 }
 
+/* Tarjetas principales: papel claro nítido con borde Win95 tinta #10182B */
 html[data-theme="tema-1"][data-mode="light"] .deko-card {
   background-color: #F8F9F5 !important;
   background-image: var(--ht-card-light) !important;
@@ -239,6 +240,7 @@ html[data-theme="tema-1"][data-mode="light"] .deko-bracket {
   border-top: 5px solid #10182B !important;
 }
 
+/* Navegación (barra móvil, sidebar y dock inferior) */
 html[data-theme="tema-1"][data-mode="light"] header,
 html[data-theme="tema-1"][data-mode="light"] aside,
 html[data-theme="tema-1"][data-mode="light"] nav {
@@ -248,10 +250,16 @@ html[data-theme="tema-1"][data-mode="light"] nav {
   box-shadow: 3px 0px 0px #10182B;
 }
 
+/* Franja superior oscura estilo print @DN25 con texto claro garantizado */
 html[data-theme="tema-1"][data-mode="light"] header > div:first-child,
 html[data-theme="tema-1"][data-mode="light"] aside > div > div:first-child {
   background-color: #10182B !important;
   color: #F8F9F5 !important;
+}
+html[data-theme="tema-1"][data-mode="light"] header > div:first-child *,
+html[data-theme="tema-1"][data-mode="light"] aside > div > div:first-child * {
+  color: #F8F9F5 !important;
+  border-color: rgba(248, 249, 245, 0.35) !important;
 }
 
 html[data-theme="tema-1"][data-mode="light"] aside a[class*="bg-[#030B06]"],
@@ -261,23 +269,41 @@ html[data-theme="tema-1"][data-mode="light"] aside button[class*="bg-[#030B06]"]
   border-color: #10182B !important;
 }
 
-/* Cajas internas oscuras pasan a papel suave (SIN tocar modales fixed inset-0) */
+/* Sub-cajas internas oscuras pasan a gris-papel claro (sin tocar modales fixed) */
 html[data-theme="tema-1"][data-mode="light"] main .deko-card [class*="bg-black"],
-html[data-theme="tema-1"][data-mode="light"] main .deko-card [class*="bg-[#0"] {
+html[data-theme="tema-1"][data-mode="light"] main .deko-card [class*="bg-[#020804]"],
+html[data-theme="tema-1"][data-mode="light"] main .deko-card [class*="bg-[#030B06]"],
+html[data-theme="tema-1"][data-mode="light"] main .deko-card [class*="bg-white/"] {
   background-color: #ECEFE8 !important;
   color: #10182B !important;
   border-color: #10182B !important;
 }
 
+/* Tintes translúcidos (/5, /7, /10, /15, /20): siempre fondo claro suave + texto tinta oscuro */
+html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#C9F72D]/"],
+html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#6ABD45]/"],
+html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#067432]/"] {
+  background-color: #E2ECD7 !important;
+  color: #10182B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#BD9945]/"] {
+  background-color: #F4E9CC !important;
+  color: #10182B !important;
+}
+
+/* Bordes legibles sobre fondo claro */
 html[data-theme="tema-1"][data-mode="light"] [class*="border-white/"] {
-  border-color: rgba(16, 24, 43, 0.35) !important;
+  border-color: rgba(16, 24, 43, 0.38) !important;
 }
 
 html[data-theme="tema-1"][data-mode="light"] [class*="border-[#067432]"],
-html[data-theme="tema-1"][data-mode="light"] [class*="border-[#6ABD45]"] {
+html[data-theme="tema-1"][data-mode="light"] [class*="border-[#6ABD45]"],
+html[data-theme="tema-1"][data-mode="light"] [class*="border-[#C9F72D]"] {
   border-color: #10182B !important;
 }
 
+/* Textos claros pasan a tinta oscura legible */
 html[data-theme="tema-1"][data-mode="light"] [class*="text-[#EBF1FF]"] {
   color: #10182B !important;
 }
@@ -287,13 +313,38 @@ html[data-theme="tema-1"][data-mode="light"] [class*="text-[#6ABD45]"] {
   color: #06632B !important;
 }
 
-html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#C9F72D]"],
-html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#6ABD45]"] {
+html[data-theme="tema-1"][data-mode="light"] [class*="text-[#BD9945]"] {
+  color: #8A5A00 !important;
+}
+
+/* Botones y enlaces SÓLIDOS (excluyendo tintes con "/") -> tinta #10182B + texto blanco #F8F9F5 */
+html[data-theme="tema-1"][data-mode="light"] button[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]),
+html[data-theme="tema-1"][data-mode="light"] button[class*="bg-[#6ABD45]"]:not([class*="bg-[#6ABD45]/"]),
+html[data-theme="tema-1"][data-mode="light"] button[class*="bg-[#EBF1FF]"]:not([class*="bg-[#EBF1FF]/"]),
+html[data-theme="tema-1"][data-mode="light"] a[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]),
+html[data-theme="tema-1"][data-mode="light"] a[class*="bg-[#6ABD45]"]:not([class*="bg-[#6ABD45]/"]),
+html[data-theme="tema-1"][data-mode="light"] span[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]) {
   background-color: #10182B !important;
   color: #F8F9F5 !important;
   border-color: #10182B !important;
 }
 
+html[data-theme="tema-1"][data-mode="light"] button[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]) *,
+html[data-theme="tema-1"][data-mode="light"] button[class*="bg-[#6ABD45]"]:not([class*="bg-[#6ABD45]/"]) *,
+html[data-theme="tema-1"][data-mode="light"] button[class*="bg-[#EBF1FF]"]:not([class*="bg-[#EBF1FF]/"]) *,
+html[data-theme="tema-1"][data-mode="light"] a[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]) *,
+html[data-theme="tema-1"][data-mode="light"] a[class*="bg-[#6ABD45]"]:not([class*="bg-[#6ABD45]/"]) *,
+html[data-theme="tema-1"][data-mode="light"] span[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]) * {
+  color: #F8F9F5 !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] button[class*="bg-[#BD9945]"]:not([class*="bg-[#BD9945]/"]) {
+  background-color: #8A5A00 !important;
+  color: #FFFFFF !important;
+  border-color: #10182B !important;
+}
+
+/* Inputs hundidos en modo claro */
 html[data-theme="tema-1"][data-mode="light"] input,
 html[data-theme="tema-1"][data-mode="light"] select,
 html[data-theme="tema-1"][data-mode="light"] textarea {
@@ -535,10 +586,10 @@ html[data-theme="tema-2"][data-mode="light"] main button[class*="text-left"] {
   color: #2B3645;
 }
 
-html[data-theme="tema-2"][data-mode="light"] main button[class*="bg-[#C9F72D]"],
-html[data-theme="tema-2"][data-mode="light"] main button[class*="bg-[#6ABD45]"],
-html[data-theme="tema-2"][data-mode="light"] main a[class*="bg-[#C9F72D]"],
-html[data-theme="tema-2"][data-mode="light"] main a[class*="bg-[#6ABD45]"] {
+html[data-theme="tema-2"][data-mode="light"] main button[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]),
+html[data-theme="tema-2"][data-mode="light"] main button[class*="bg-[#6ABD45]"]:not([class*="bg-[#6ABD45]/"]),
+html[data-theme="tema-2"][data-mode="light"] main a[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]),
+html[data-theme="tema-2"][data-mode="light"] main a[class*="bg-[#6ABD45]"]:not([class*="bg-[#6ABD45]/"]) {
   background: linear-gradient(180deg, #4FD1FF 0%, #1CA9F2 55%, #008FD9 100%) !important;
   border-color: #0082C6 !important;
   color: #FFFFFF !important;
@@ -706,10 +757,10 @@ html[data-theme="tema-2"][data-mode="dark"] main button[class*="text-left"] {
   color: #EDF4FC;
 }
 
-html[data-theme="tema-2"][data-mode="dark"] main button[class*="bg-[#C9F72D]"],
-html[data-theme="tema-2"][data-mode="dark"] main button[class*="bg-[#6ABD45]"],
-html[data-theme="tema-2"][data-mode="dark"] main a[class*="bg-[#C9F72D]"],
-html[data-theme="tema-2"][data-mode="dark"] main a[class*="bg-[#6ABD45]"] {
+html[data-theme="tema-2"][data-mode="dark"] main button[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]),
+html[data-theme="tema-2"][data-mode="dark"] main button[class*="bg-[#6ABD45]"]:not([class*="bg-[#6ABD45]/"]),
+html[data-theme="tema-2"][data-mode="dark"] main a[class*="bg-[#C9F72D]"]:not([class*="bg-[#C9F72D]/"]),
+html[data-theme="tema-2"][data-mode="dark"] main a[class*="bg-[#6ABD45]"]:not([class*="bg-[#6ABD45]/"]) {
   background: linear-gradient(180deg, #38BDF8 0%, #0284C7 100%) !important;
   border-color: #7DD3FC !important;
   color: #031524 !important;
