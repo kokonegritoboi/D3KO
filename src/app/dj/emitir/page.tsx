@@ -6,8 +6,15 @@ import { calibrateEkoClock, getServerNow } from '@/lib/eko-sync';
 import { Mic, MonitorSpeaker, Radio, Square, Volume2 } from 'lucide-react';
 
 const TARGET_SAMPLE_RATE = 24000;
-// Acumular ~340ms por paquete (8192 muestras a 24kHz = ~3 paquetes/seg) para evitar glitches y saturación
 const CHUNK_SAMPLES = 8192;
+
+const RTC_CONFIG: RTCConfiguration = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' },
+    { urls: 'stun:stun.cloudflare.com:3478' },
+  ],
+};
 
 function downsampleToInt16(input: Float32Array, inputRate: number, outputRate: number): Int16Array {
   if (inputRate <= outputRate) {
@@ -53,6 +60,7 @@ export default function DjEmitirPage() {
   const [sourceMode, setSourceMode] = useState<'system' | 'line'>('system');
   const [level, setLevel] = useState(0);
   const [chunksSent, setChunksSent] = useState(0);
+  const [rtcListeners, setRtcListeners] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [clockOffsetMs, setClockOffsetMs] = useState(0);
   const [rttMs, setRttMs] = useState(0);
@@ -60,6 +68,7 @@ export default function DjEmitirPage() {
   const streamRef = useRef<MediaStream | null>(null);
   const processorRef = useRef<ScriptProcessorNode | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const peersRef = useRef<Map<string, RTCPeerConnection>>(new Map());
   const rafRef = useRef<number | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const seqRef = useRef<number>(0);
@@ -74,6 +83,22 @@ export default function DjEmitirPage() {
     });
   }, []);
 
+  function updatePeerCount() {
+    setRtcListeners(peersRef.current.size);
+  }
+
+  function closeAllPeers() {
+    peersRef.current.forEach((pc) => {
+      try {
+        pc.close();
+      } catch {
+        // ignore
+      }
+    });
+    peersRef.current.clear();
+    updatePeerCount();
+  }
+
   function stopBroadcast() {
     if (rafRef.current) cancelAnimationFrame(rafRef.current);
     if (processorRef.current) {
@@ -85,6 +110,7 @@ export default function DjEmitirPage() {
       }
       processorRef.current = null;
     }
+    closeAllPeers();
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     audioCtxRef.current?.close().catch(() => {});
@@ -141,12 +167,115 @@ export default function DjEmitirPage() {
       streamRef.current = mediaStream;
 
       const ch = supabase.channel('eko-dj-live', { config: { broadcast: { self: false } } });
+
+      // Señalización WebRTC 1-a-N (audio tipo llamada: calidad estéreo y sigue vivo con pantalla bloqueada)
+      ch.on('broadcast', { event: 'rtc-join' }, async ({ payload }) => {
+        const listenerId = payload?.listenerId ? String(payload.listenerId) : '';
+        if (!listenerId || !streamRef.current) return;
+
+        // Si ya había una conexión previa de ese oyente, la reiniciamos limpia
+        const existing = peersRef.current.get(listenerId);
+        if (existing) {
+          try {
+            existing.close();
+          } catch {
+            // ignore
+          }
+          peersRef.current.delete(listenerId);
+        }
+
+        const pc = new RTCPeerConnection(RTC_CONFIG);
+        peersRef.current.set(listenerId, pc);
+        updatePeerCount();
+
+        streamRef.current.getAudioTracks().forEach((track) => {
+          pc.addTrack(track, streamRef.current!);
+        });
+
+        pc.onicecandidate = (ev) => {
+          if (ev.candidate && channelRef.current) {
+            channelRef.current.send({
+              type: 'broadcast',
+              event: 'rtc-ice',
+              payload: { listenerId, from: 'dj', candidate: ev.candidate.toJSON() },
+            });
+          }
+        };
+
+        pc.onconnectionstatechange = () => {
+          if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+            peersRef.current.delete(listenerId);
+            updatePeerCount();
+          }
+        };
+
+        try {
+          const offer = await pc.createOffer({ offerToReceiveAudio: false, offerToReceiveVideo: false });
+          await pc.setLocalDescription(offer);
+          await ch.send({
+            type: 'broadcast',
+            event: 'rtc-offer',
+            payload: { listenerId, sdp: pc.localDescription },
+          });
+        } catch {
+          pc.close();
+          peersRef.current.delete(listenerId);
+          updatePeerCount();
+        }
+      });
+
+      ch.on('broadcast', { event: 'rtc-answer' }, async ({ payload }) => {
+        const listenerId = payload?.listenerId ? String(payload.listenerId) : '';
+        const pc = peersRef.current.get(listenerId);
+        if (!pc || !payload?.sdp) return;
+        try {
+          if (pc.signalingState === 'have-local-offer') {
+            await pc.setRemoteDescription(new RTCSessionDescription(payload.sdp));
+          }
+        } catch {
+          // ignore
+        }
+      });
+
+      ch.on('broadcast', { event: 'rtc-ice' }, async ({ payload }) => {
+        if (payload?.from !== 'listener') return;
+        const listenerId = payload?.listenerId ? String(payload.listenerId) : '';
+        const pc = peersRef.current.get(listenerId);
+        if (!pc || !payload?.candidate) return;
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(payload.candidate));
+        } catch {
+          // ignore
+        }
+      });
+
+      ch.on('broadcast', { event: 'rtc-leave' }, ({ payload }) => {
+        const listenerId = payload?.listenerId ? String(payload.listenerId) : '';
+        const pc = peersRef.current.get(listenerId);
+        if (pc) {
+          try {
+            pc.close();
+          } catch {
+            // ignore
+          }
+          peersRef.current.delete(listenerId);
+          updatePeerCount();
+        }
+      });
+
       await new Promise<void>((resolve) => {
         ch.subscribe((status) => {
           if (status === 'SUBSCRIBED') resolve();
         });
       });
       channelRef.current = ch;
+
+      // Avisar a cualquier teléfono ya esperando en /eko que el DJ entró al aire
+      await ch.send({
+        type: 'broadcast',
+        event: 'dj-online',
+        payload: { ts: Date.now() },
+      });
 
       const ctx = new AudioContext();
       await ctx.resume();
@@ -170,6 +299,7 @@ export default function DjEmitirPage() {
       };
       updateMeter();
 
+      // Respaldo PCM16 (solo lo usan celulares en redes muy restrictivas donde WebRTC no conecte)
       const processor = ctx.createScriptProcessor(4096, 2, 1);
       const silentGain = ctx.createGain();
       silentGain.gain.value = 0;
@@ -191,8 +321,6 @@ export default function DjEmitirPage() {
         }
 
         const pcm16 = downsampleToInt16(mono, ctx.sampleRate, actualOutRate);
-
-        // Acumular hasta CHUNK_SAMPLES (~340ms) antes de emitir para transmisión fluida sin cortes
         const prev = accumulatorRef.current;
         const merged = new Int16Array(prev.length + pcm16.length);
         merged.set(prev, 0);
@@ -243,8 +371,8 @@ export default function DjEmitirPage() {
             </p>
             <h1 className="disp mt-1 text-2xl">TRANSMISOR DIRECTO A EKO</h1>
             <p className="mt-1 text-xs text-[#EBF1FF]/70">
-              Transmisión PCM estable en bloques de 340 ms (compatible con iPhone, Android y
-              pantalla bloqueada).
+              Transmisión WebRTC en vivo (tipo llamada estéreo que sigue sonando con pantalla
+              bloqueada) + respaldo PCM automático.
             </p>
           </div>
           <span
@@ -298,9 +426,9 @@ export default function DjEmitirPage() {
           <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#EBF1FF]/60">
             <span className="inline-flex items-center gap-1.5">
               <Volume2 className="h-3.5 w-3.5 text-[#C9F72D]" />
-              NIVEL DE SEÑAL · PCM 24kHz (340 ms) · NTP RTT {rttMs} ms
+              WEBRTC CONECTADOS: <strong className="text-[#C9F72D]">{rtcListeners}</strong> · RTT {rttMs} ms
             </span>
-            <span className="font-mono">PAQUETES ENVIADOS: {chunksSent}</span>
+            <span className="font-mono">PAQUETES PCM: {chunksSent}</span>
           </div>
           <div className="h-3 w-full overflow-hidden rounded-full bg-white/10">
             <div
