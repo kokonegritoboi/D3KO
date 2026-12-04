@@ -19,16 +19,16 @@ export interface ThemeMeta {
 export const DEKO_THEMES: ThemeMeta[] = [
   {
     id: 'tema-1',
-    shortLabel: 'T1',
-    label: 'TEMA 1',
+    shortLabel: 'Terminal',
+    label: 'TERMINAL',
     subtitle: 'DITHER × WIN95',
     defaultMode: 'dark',
     available: true,
   },
   {
     id: 'tema-2',
-    shortLabel: 'WII',
-    label: 'TEMA 2',
+    shortLabel: 'Wii',
+    label: 'WII',
     subtitle: 'CONSOLA WII',
     defaultMode: 'light',
     available: true,

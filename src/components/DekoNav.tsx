@@ -15,20 +15,33 @@ import {
   LogOut,
   Moon,
   Shield,
-  Sun,
   Spade,
+  Sun,
   User,
 } from 'lucide-react';
 
 export function DekoNav() {
   const pathname = usePathname();
-  const { theme, mode, setTheme, toggleMode } = useThemeLab();
   const router = useRouter();
+  const { theme, mode, setTheme, toggleMode } = useThemeLab();
   const [collapsed, setCollapsed] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
   const [isStaff, setIsStaff] = useState(false);
   const [hayEventoActivo, setHayEventoActivo] = useState(true);
+  const [clockText, setClockText] = useState('');
+
+  useEffect(() => {
+    const updateClock = () => {
+      const now = new Date();
+      const hh = String(now.getHours()).padStart(2, '0');
+      const mm = String(now.getMinutes()).padStart(2, '0');
+      setClockText(`${hh}:${mm}`);
+    };
+    updateClock();
+    const id = window.setInterval(updateClock, 20000);
+    return () => window.clearInterval(id);
+  }, []);
 
   useEffect(() => {
     const supabase = createClient();
@@ -71,7 +84,7 @@ export function DekoNav() {
   useEffect(() => {
     document.documentElement.style.setProperty(
       '--deko-sidebar-w',
-      collapsed ? '72px' : '232px'
+      collapsed ? '76px' : '236px'
     );
   }, [collapsed]);
 
@@ -85,21 +98,236 @@ export function DekoNav() {
     router.refresh();
   }
 
+  const isWii = theme === 'tema-2';
   const leftAction = hayEventoActivo
-    ? { href: '/eko', label: 'EKO', icon: Headphones }
-    : { href: '/karta', label: 'KARTA', icon: Spade };
+    ? { href: '/eko', label: isWii ? 'EKO' : 'EKO', icon: Headphones }
+    : { href: '/karta', label: isWii ? 'Karta' : 'KARTA', icon: Spade };
 
   const desktopItems = [
-    { href: '/', label: 'PEDIR', code: '01', icon: GlassWater, show: true },
-    { href: '/eko', label: 'EKO_AUDIO', code: '02', icon: Headphones, show: hayEventoActivo },
-    { href: '/karta', label: 'KARTA', code: '03', icon: Spade, show: true },
-    { href: '/boleto', label: 'PERFIL_QR', code: '04', icon: User, show: true },
-    { href: '/panel', label: 'OPERACION', code: '05', icon: Shield, show: isStaff || isSuperAdmin },
-    { href: '/admin', label: 'SYS_ADMIN', code: '06', icon: Crown, show: isSuperAdmin },
+    { href: '/', label: isWii ? 'Pedir' : 'PEDIR', code: '01', icon: GlassWater, show: true },
+    { href: '/eko', label: isWii ? 'EKO Audio' : 'EKO_AUDIO', code: '02', icon: Headphones, show: hayEventoActivo },
+    { href: '/karta', label: isWii ? 'Karta' : 'KARTA', code: '03', icon: Spade, show: true },
+    { href: '/boleto', label: isWii ? 'Perfil QR' : 'PERFIL_QR', code: '04', icon: User, show: true },
+    { href: '/panel', label: isWii ? 'Operación' : 'OPERACION', code: '05', icon: Shield, show: isStaff || isSuperAdmin },
+    { href: '/admin', label: isWii ? 'Admin' : 'SYS_ADMIN', code: '06', icon: Crown, show: isSuperAdmin },
   ].filter((i) => i.show);
 
   const isPedirActive = pathname === '/' || pathname === '/pedir';
   const LeftIcon = leftAction.icon;
+
+  if (isWii) {
+    return (
+      <>
+        {/* WII TOP BAR (Móvil) */}
+        <header className="wii-chrome-top sticky top-0 z-40 md:hidden">
+          <div className="flex items-center justify-between gap-2 px-3 py-2.5">
+            <Link href="/" className="flex items-center gap-2 shrink-0">
+              <span className="wii-logo-pill">D3KO</span>
+              {clockText && (
+                <span className="wii-clock text-xs font-extrabold tracking-widest opacity-70">
+                  {clockText}
+                </span>
+              )}
+            </Link>
+
+            <div className="flex items-center gap-1.5">
+              {DEKO_THEMES.filter((t) => t.available).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  data-compact="true"
+                  onClick={() => setTheme(t.id)}
+                  className={`wii-pill-btn px-2.5 py-1 text-[11px] font-bold ${
+                    theme === t.id ? 'wii-pill-active' : ''
+                  }`}
+                >
+                  {t.shortLabel}
+                </button>
+              ))}
+              <button
+                type="button"
+                data-compact="true"
+                onClick={toggleMode}
+                className="wii-round-btn h-8 w-8"
+                aria-label={mode === 'dark' ? 'Modo claro' : 'Modo oscuro'}
+              >
+                {mode === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+              </button>
+              {(isStaff || isSuperAdmin) && (
+                <Link
+                  href="/panel"
+                  className={`wii-pill-btn px-2.5 py-1 text-[11px] font-bold ${
+                    pathname.startsWith('/panel') ? 'wii-pill-active' : ''
+                  }`}
+                >
+                  Staff
+                </Link>
+              )}
+              {isSuperAdmin && (
+                <Link
+                  href="/admin"
+                  className={`wii-pill-btn px-2.5 py-1 text-[11px] font-bold ${
+                    pathname.startsWith('/admin') ? 'wii-pill-active' : ''
+                  }`}
+                >
+                  Adm
+                </Link>
+              )}
+              {userEmail ? (
+                <button
+                  type="button"
+                  data-compact="true"
+                  onClick={handleSignOut}
+                  className="wii-round-btn h-8 w-8"
+                  aria-label="Cerrar sesión"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <Link href="/login" className="wii-pill-btn wii-pill-active px-2.5 py-1 text-[11px] font-bold">
+                  Entrar
+                </Link>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* WII CHANNEL SIDEBAR (Desktop md+) */}
+        <aside
+          className={`wii-chrome-side fixed left-0 top-0 z-40 hidden h-[100dvh] flex-col justify-between transition-all duration-150 md:flex ${
+            collapsed ? 'w-[76px]' : 'w-[236px]'
+          }`}
+        >
+          <div>
+            <div className="flex items-center justify-between border-b-2 border-[#34B6F4]/50 px-3 py-3.5">
+              <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
+                <span className="wii-logo-pill shrink-0">D3</span>
+                {!collapsed && (
+                  <div className="leading-tight">
+                    <p className="text-base font-extrabold tracking-tight">D3KO</p>
+                    <p className="text-[11px] font-semibold opacity-65">
+                      {hayEventoActivo ? 'Canal en vivo' : 'Modo Karta'}
+                    </p>
+                  </div>
+                )}
+              </Link>
+              <button
+                type="button"
+                data-compact="true"
+                onClick={() => setCollapsed((v) => !v)}
+                className="wii-round-btn h-8 w-8 shrink-0"
+                aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
+              >
+                {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+              </button>
+            </div>
+
+            <nav className="p-3 space-y-2">
+              {desktopItems.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  item.href === '/'
+                    ? isPedirActive
+                    : pathname === item.href || pathname.startsWith(`${item.href}/`);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={item.label}
+                    className={`wii-channel-nav flex items-center gap-3 px-3.5 py-2.5 text-sm font-bold transition ${
+                      active ? 'wii-channel-nav-active' : ''
+                    } ${collapsed ? 'justify-center px-0' : ''}`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!collapsed && <span>{item.label}</span>}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="border-t-2 border-[#34B6F4]/40 p-3 space-y-2.5">
+            {!collapsed && clockText && (
+              <p className="wii-clock text-center text-lg font-extrabold tracking-[0.22em] opacity-60">
+                {clockText}
+              </p>
+            )}
+            <div className={`flex ${collapsed ? 'flex-col items-center' : 'items-center'} gap-1.5`}>
+              {DEKO_THEMES.filter((t) => t.available).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  data-compact="true"
+                  onClick={() => setTheme(t.id)}
+                  className={`wii-pill-btn flex-1 px-2.5 py-1.5 text-xs font-bold ${
+                    theme === t.id ? 'wii-pill-active' : ''
+                  }`}
+                >
+                  {t.shortLabel}
+                </button>
+              ))}
+              <button
+                type="button"
+                data-compact="true"
+                onClick={toggleMode}
+                className="wii-round-btn h-8 w-8 shrink-0"
+                aria-label={mode === 'dark' ? 'Modo claro' : 'Modo oscuro'}
+              >
+                {mode === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
+            </div>
+            {userEmail ? (
+              <button
+                type="button"
+                data-compact="true"
+                onClick={handleSignOut}
+                className="wii-pill-btn flex w-full items-center justify-center gap-2 px-3 py-2 text-xs font-bold"
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                {!collapsed && <span>Cerrar sesión</span>}
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                className="wii-pill-btn wii-pill-active flex w-full items-center justify-center gap-2 px-3 py-2 text-xs font-bold"
+              >
+                <LogIn className="h-4 w-4 shrink-0" />
+                {!collapsed && <span>Iniciar sesión</span>}
+              </Link>
+            )}
+          </div>
+        </aside>
+
+        {/* WII BOTTOM DOCK MÓVIL (estilo botones redondos Wii Menu + línea cyan) */}
+        <nav className="wii-chrome-bottom fixed bottom-0 left-0 right-0 z-40 flex items-center justify-around px-4 py-2 md:hidden">
+          <Link
+            href={leftAction.href}
+            className={`wii-dock-orb ${pathname === leftAction.href ? 'wii-dock-orb-active' : ''}`}
+          >
+            <LeftIcon className="h-4 w-4" />
+            <span>{leftAction.label}</span>
+          </Link>
+
+          <Link
+            href="/"
+            className={`wii-dock-orb wii-dock-orb-main ${isPedirActive ? 'wii-dock-orb-active' : ''}`}
+            aria-label="Pedir"
+          >
+            <GlassWater className="h-5 w-5" />
+            <span>Pedir</span>
+          </Link>
+
+          <Link
+            href="/boleto"
+            className={`wii-dock-orb ${pathname === '/boleto' ? 'wii-dock-orb-active' : ''}`}
+          >
+            <User className="h-4 w-4" />
+            <span>Perfil</span>
+          </Link>
+        </nav>
+      </>
+    );
+  }
 
   return (
     <>
@@ -112,9 +340,6 @@ export function DekoNav() {
         <div className="flex items-center justify-between px-3 py-2">
           <Link href="/" className="flex items-center gap-2">
             <span className="disp text-base text-[#6ABD45]">[D3KO]</span>
-            <span className="border border-[#067432] bg-[#067432]/20 px-1.5 py-0.5 text-[9px] font-bold tracking-widest text-[#C9F72D]">
-              {hayEventoActivo ? '■ ON_AIR' : '■ IDLE'}
-            </span>
           </Link>
           <div className="flex items-center gap-1.5">
             {DEKO_THEMES.filter((t) => t.available).map((t) => (
@@ -128,7 +353,7 @@ export function DekoNav() {
                     ? 'border-[#C9F72D] bg-[#C9F72D] text-black'
                     : 'border-[#067432] text-[#EBF1FF]/80'
                 }`}
-                title={`Cambiar a ${t.label} (${t.subtitle})`}
+                title={`Cambiar a ${t.label}`}
               >
                 {t.shortLabel}
               </button>
@@ -139,7 +364,6 @@ export function DekoNav() {
               onClick={toggleMode}
               className="border border-[#067432] p-1.5 text-[#EBF1FF]/85"
               aria-label={mode === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              title={mode === 'dark' ? 'Modo claro' : 'Modo oscuro'}
             >
               {mode === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
@@ -170,6 +394,7 @@ export function DekoNav() {
             {userEmail ? (
               <button
                 type="button"
+                data-compact="true"
                 onClick={handleSignOut}
                 className="border border-[#067432] px-2 py-1 text-[10px] font-bold text-[#EBF1FF]/80 hover:border-[#BD9945] hover:text-[#BD9945]"
                 aria-label="Cerrar sesión"
@@ -191,15 +416,15 @@ export function DekoNav() {
       {/* SIDEBAR TERMINAL IZQUIERDA (Desktop y Tablet md+) */}
       <aside
         className={`fixed left-0 top-0 z-40 hidden h-[100dvh] flex-col justify-between border-r-2 border-[#067432] bg-[#020804]/98 transition-all duration-150 md:flex ${
-          collapsed ? 'w-[72px]' : 'w-[232px]'
+          collapsed ? 'w-[76px]' : 'w-[236px]'
         }`}
       >
         <div>
-          {/* Barra superior invertida estilo mainframe */}
           <div className="flex items-center justify-between border-b border-[#067432] bg-[#067432] px-2.5 py-1.5 text-[10px] font-bold tracking-widest text-black">
             {!collapsed ? <span>ACCESS // D3KO_OS</span> : <span>D3</span>}
             <button
               type="button"
+              data-compact="true"
               onClick={() => setCollapsed((v) => !v)}
               className="border border-black/40 bg-black/20 p-0.5 text-black hover:bg-black hover:text-[#6ABD45]"
               aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
@@ -208,7 +433,6 @@ export function DekoNav() {
             </button>
           </div>
 
-          {/* Identidad + telemetría */}
           <div className="border-b border-[#067432]/70 px-3 py-3">
             <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#6ABD45] bg-[#067432]/20 text-xs font-bold text-[#6ABD45]">
@@ -227,7 +451,6 @@ export function DekoNav() {
             </Link>
           </div>
 
-          {/* Índice de módulos */}
           <nav className="p-2 space-y-1">
             {!collapsed && (
               <p className="px-2 py-1 text-[9px] font-bold tracking-widest text-[#6ABD45]/70">
@@ -270,7 +493,6 @@ export function DekoNav() {
         </div>
 
         <div className="border-t border-[#067432] p-2 space-y-2">
-          {/* Selector de Tema + Modo Claro/Oscuro */}
           <div className={`flex ${collapsed ? 'flex-col' : 'items-center'} gap-1.5`}>
             {DEKO_THEMES.filter((t) => t.available).map((t) => (
               <button
@@ -283,7 +505,6 @@ export function DekoNav() {
                     ? 'border-[#C9F72D] bg-[#C9F72D] text-black'
                     : 'border-[#067432]/60 bg-[#030B06] text-[#EBF1FF]/80 hover:border-[#6ABD45]'
                 }`}
-                title={`${t.label} · ${t.subtitle}`}
               >
                 {t.shortLabel}
               </button>
@@ -294,7 +515,6 @@ export function DekoNav() {
               onClick={toggleMode}
               className="flex items-center justify-center border border-[#067432]/60 bg-[#030B06] p-1.5 text-[#EBF1FF]/85 hover:border-[#C9F72D]"
               aria-label={mode === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
-              title={mode === 'dark' ? 'Modo claro' : 'Modo oscuro'}
             >
               {mode === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
             </button>
@@ -307,6 +527,7 @@ export function DekoNav() {
           {userEmail ? (
             <button
               type="button"
+              data-compact="true"
               onClick={handleSignOut}
               className={`flex w-full items-center gap-2.5 border border-[#067432] bg-[#030B06] px-2.5 py-2 text-[11px] font-bold tracking-widest text-[#EBF1FF]/80 hover:border-[#BD9945] hover:bg-[#BD9945]/15 hover:text-[#BD9945] ${
                 collapsed ? 'justify-center px-0' : ''
@@ -330,7 +551,7 @@ export function DekoNav() {
         </div>
       </aside>
 
-      {/* BOTTOM FUNCTION-KEY DOCK MÓVIL (estilo teclas CRT inferiores: EKO/KARTA | PEDIR | PERFIL) */}
+      {/* BOTTOM FUNCTION-KEY DOCK MÓVIL */}
       <nav className="fixed bottom-0 left-0 right-0 z-40 grid grid-cols-3 border-t-2 border-[#067432] bg-[#020804]/98 md:hidden">
         <Link
           href={leftAction.href}
