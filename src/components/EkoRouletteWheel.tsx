@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react';
 import { getBenefitMeta } from '@/lib/beneficios-nativos';
+import { useThemeLab } from '@/components/ThemeLabProvider';
 
 export interface RouletteSlice {
   id: string;
@@ -11,7 +12,7 @@ export interface RouletteSlice {
   valor_beneficio?: number;
 }
 
-function playRouletteSound(kind: 'tick' | 'win') {
+function playRouletteSound(kind: 'tick' | 'win', isWii: boolean) {
   if (typeof window === 'undefined') return;
   try {
     const AudioCtx =
@@ -20,34 +21,36 @@ function playRouletteSound(kind: 'tick' | 'win') {
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
+    const wave: OscillatorType = isWii ? 'sine' : 'square';
 
     if (kind === 'tick') {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'square';
-      osc.frequency.setValueAtTime(760, now);
-      osc.frequency.exponentialRampToValueAtTime(280, now + 0.025);
-      gain.gain.setValueAtTime(0.045, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+      osc.type = wave;
+      osc.frequency.setValueAtTime(isWii ? 1040 : 760, now);
+      osc.frequency.exponentialRampToValueAtTime(isWii ? 620 : 280, now + 0.028);
+      gain.gain.setValueAtTime(isWii ? 0.055 : 0.045, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.032);
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.035);
+      osc.stop(now + 0.036);
       window.setTimeout(() => ctx.close().catch(() => {}), 80);
     } else {
-      [523.25, 659.25, 783.99, 1046.5].forEach((freq, i) => {
+      const notes = isWii ? [587.33, 783.99, 987.77, 1174.66] : [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, i) => {
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
-        osc.type = 'square';
+        osc.type = wave;
         osc.frequency.setValueAtTime(freq, now + i * 0.075);
-        gain.gain.setValueAtTime(0.055, now + i * 0.075);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.075 + 0.22);
+        gain.gain.setValueAtTime(isWii ? 0.07 : 0.055, now + i * 0.075);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.075 + 0.25);
         osc.connect(gain);
         gain.connect(ctx.destination);
         osc.start(now + i * 0.075);
-        osc.stop(now + i * 0.075 + 0.24);
+        osc.stop(now + i * 0.075 + 0.27);
       });
-      window.setTimeout(() => ctx.close().catch(() => {}), 700);
+      window.setTimeout(() => ctx.close().catch(() => {}), 720);
     }
   } catch {
     // ignore audio lock
@@ -58,6 +61,18 @@ function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace('#', '');
   const num = parseInt(clean, 16);
   return [(num >> 16) & 255, (num >> 8) & 255, num & 255];
+}
+
+function polarToCartesian(cx: number, cy: number, r: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function describeWedge(cx: number, cy: number, r: number, startDeg: number, endDeg: number) {
+  const start = polarToCartesian(cx, cy, r, endDeg);
+  const end = polarToCartesian(cx, cy, r, startDeg);
+  const largeArc = endDeg - startDeg <= 180 ? '0' : '1';
+  return `M ${cx} ${cy} L ${start.x} ${start.y} A ${r} ${r} 0 ${largeArc} 0 ${end.x} ${end.y} Z`;
 }
 
 export function EkoRouletteWheel({
@@ -71,6 +86,10 @@ export function EkoRouletteWheel({
   spinning: boolean;
   winningIndex: number | null;
 }) {
+  const { theme, mode } = useThemeLab();
+  const isWii = theme === 'tema-2';
+  const isDark = mode === 'dark';
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const prevSpinRef = useRef(false);
 
@@ -87,24 +106,24 @@ export function EkoRouletteWheel({
     ];
   }, [premios]);
 
-  // Sonido retro chiptune de pines al girar y fanfarria al caer
   useEffect(() => {
     if (spinning && !prevSpinRef.current) {
       const delays = [80, 170, 270, 390, 530, 700, 910, 1170, 1490, 1880, 2360, 2940, 3620, 4250];
-      const timers = delays.map((ms) => window.setTimeout(() => playRouletteSound('tick'), ms));
+      const timers = delays.map((ms) => window.setTimeout(() => playRouletteSound('tick', isWii), ms));
       prevSpinRef.current = true;
       return () => timers.forEach((t) => window.clearTimeout(t));
     }
     if (!spinning && prevSpinRef.current) {
       prevSpinRef.current = false;
       if (winningIndex !== null) {
-        playRouletteSound('win');
+        playRouletteSound('win', isWii);
       }
     }
-  }, [spinning, winningIndex]);
+  }, [spinning, winningIndex, isWii]);
 
-  // Render pixel-art genuino en un buffer 96x96 escalado con image-rendering: pixelated
+  // Render pixel-art 96x96 únicamente para Tema 1 (Terminal)
   useEffect(() => {
+    if (isWii) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -158,17 +177,11 @@ export function EkoRouletteWheel({
         const dy = y - cy;
         const dist = Math.hypot(dx, dy);
 
-        if (dist > outerBezelR) {
-          continue; // transparente fuera del círculo pixelado
-        }
-
-        // Borde exterior pixelado
+        if (dist > outerBezelR) continue;
         if (dist >= outerBezelR - 1.5) {
           setPixel(x, y, bezelBright);
           continue;
         }
-
-        // Anillo biselado con focos pixelados cada 22.5 grados
         if (dist >= innerBezelR) {
           let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
           if (deg < 0) deg += 360;
@@ -184,14 +197,10 @@ export function EkoRouletteWheel({
           }
           continue;
         }
-
-        // Aro interior del bisel
         if (dist >= wheelR) {
           setPixel(x, y, bezelBorder);
           continue;
         }
-
-        // Eje central pequeño pixelado (sin botón)
         if (dist <= hubInnerR) {
           setPixel(x, y, dist <= 1.8 ? acid : hubDark);
           continue;
@@ -201,7 +210,6 @@ export function EkoRouletteWheel({
           continue;
         }
 
-        // Gajos pixelados con textura dither retro
         let deg = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
         if (deg < 0) deg += 360;
         const sliceIdx = Math.min(count - 1, Math.floor(deg / sliceAngle));
@@ -212,19 +220,15 @@ export function EkoRouletteWheel({
         const isWinner = !spinning && winningIndex === sliceIdx;
         const m = metas[sliceIdx];
 
-        // Línea divisoria pixelada entre gajos
         if (arcPx < 0.85) {
           setPixel(x, y, isWinner ? acid : bezelBorder);
           continue;
         }
-
-        // Borde acento pixelado en la orilla exterior de cada gajo
         if (dist >= wheelR - 2.3) {
           setPixel(x, y, isWinner ? acid : m.outOfStock ? bezelDark : m.accent);
           continue;
         }
 
-        // Relleno con dither ajedrezado pixel-art
         const checker = (x + y) % 2 === 0;
         if (isWinner) {
           setPixel(x, y, checker ? winBg : bezelBorder);
@@ -237,7 +241,7 @@ export function EkoRouletteWheel({
     }
 
     ctx.putImageData(imgData, 0, 0);
-  }, [slices, spinning, winningIndex]);
+  }, [isWii, slices, spinning, winningIndex]);
 
   const count = slices.length;
   const sliceAngle = 360 / count;
@@ -245,20 +249,202 @@ export function EkoRouletteWheel({
     ? 'transform 4.6s cubic-bezier(0.1, 0.86, 0.14, 1)'
     : 'transform 0.35s ease-out';
 
+  /* ========================================================================
+     RULETA ESTILO CONSOLA WII (DISCO PERLADO + BRILLO CYAN + ICONOS DERECHOS)
+     ======================================================================== */
+  if (isWii) {
+    const cx = 160;
+    const cy = 160;
+    const wheelR = 136;
+    const wiiLightSlices = ['#FFFFFF', '#E6F4FE', '#F1F5FA', '#DCEEFB'];
+    const wiiDarkSlices = ['#1C2C42', '#132236', '#18273B', '#101C2D'];
+    const palette = isDark ? wiiDarkSlices : wiiLightSlices;
+
+    return (
+      <div className="relative mx-auto flex flex-col items-center justify-center select-none py-2">
+        {/* Puntero brillante estilo Wii Cyan */}
+        <div className="relative z-30 -mb-4 flex flex-col items-center">
+          <svg
+            width="34"
+            height="30"
+            viewBox="0 0 34 30"
+            className={`drop-shadow-[0_3px_8px_rgba(0,168,232,0.55)] transition-transform duration-150 ${
+              spinning ? 'scale-110' : ''
+            }`}
+          >
+            <defs>
+              <linearGradient id="wii-ptr-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#7CE0FF" />
+                <stop offset="55%" stopColor="#1EB2F5" />
+                <stop offset="100%" stopColor="#0082C8" />
+              </linearGradient>
+            </defs>
+            <path
+              d="M5 4 Q17 0 29 4 L19 26 Q17 29 15 26 Z"
+              fill="url(#wii-ptr-grad)"
+              stroke="#FFFFFF"
+              strokeWidth="2"
+            />
+          </svg>
+        </div>
+
+        {/* Marco circular estilo Disco Wii */}
+        <div
+          className="relative h-[296px] w-[296px] sm:h-[336px] sm:w-[336px] rounded-full p-2.5"
+          style={{
+            background: isDark
+              ? 'linear-gradient(180deg, #273A54 0%, #121D2E 100%)'
+              : 'linear-gradient(180deg, #FFFFFF 0%, #DCE4EE 100%)',
+            border: `3px solid ${isDark ? '#38BDF8' : '#34B6F4'}`,
+            boxShadow: isDark
+              ? '0 10px 30px rgba(0,0,0,0.5), 0 0 0 4px rgba(56,189,248,0.18), inset 0 2px 2px rgba(255,255,255,0.15)'
+              : '0 10px 26px rgba(43,54,69,0.15), 0 0 0 4px rgba(52,182,244,0.2), inset 0 2px 2px #FFFFFF',
+          }}
+        >
+          <div
+            className="relative h-full w-full"
+            style={{
+              transform: `rotate(${rotationDeg}deg)`,
+              transition: spinTransition,
+            }}
+          >
+            <svg viewBox="0 0 320 320" className="h-full w-full">
+              <defs>
+                <linearGradient id="wii-glass-shine" x1="0%" y1="0%" x2="0%" y2="100%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity={isDark ? '0.16' : '0.55'} />
+                  <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0" />
+                </linearGradient>
+                <radialGradient id="wii-hub-grad" cx="35%" cy="30%" r="70%">
+                  <stop offset="0%" stopColor={isDark ? '#47658A' : '#FFFFFF'} />
+                  <stop offset="100%" stopColor={isDark ? '#142033' : '#C6D2E0'} />
+                </radialGradient>
+              </defs>
+
+              {/* Aro metálico exterior con 16 puntos LED cyan */}
+              <circle
+                cx={cx}
+                cy={cy}
+                r={154}
+                fill={isDark ? '#0F1826' : '#E7EDF4'}
+                stroke={isDark ? '#334E70' : '#B7C5D6'}
+                strokeWidth="2"
+              />
+              {Array.from({ length: 16 }).map((_, i) => {
+                const pos = polarToCartesian(cx, cy, 146, i * 22.5);
+                const isCyan = i % 2 === 0;
+                return (
+                  <circle
+                    key={`wii-led-${i}`}
+                    cx={pos.x}
+                    cy={pos.y}
+                    r={isCyan ? 3.2 : 2.2}
+                    fill={isCyan ? '#34B6F4' : isDark ? '#54739A' : '#A8B8CB'}
+                  />
+                );
+              })}
+
+              {/* Gajos brillantes */}
+              {slices.map((slice, idx) => {
+                const startDeg = idx * sliceAngle;
+                const endDeg = startDeg + sliceAngle;
+                const isWinner = !spinning && winningIndex === idx;
+                const outOfStock = slice.stock <= 0;
+                const fill = isWinner
+                  ? isDark
+                    ? '#0C4A6E'
+                    : '#CBEBFE'
+                  : outOfStock
+                    ? isDark
+                      ? '#0B121D'
+                      : '#E2E7EE'
+                    : palette[idx % palette.length];
+
+                return (
+                  <path
+                    key={slice.id}
+                    d={describeWedge(cx, cy, wheelR, startDeg, endDeg)}
+                    fill={fill}
+                    stroke={isWinner ? '#34B6F4' : isDark ? '#2B4260' : '#C2CFE0'}
+                    strokeWidth={isWinner ? 3 : 1.6}
+                  />
+                );
+              })}
+
+              {/* Brillo vítreo estilo Frutiger Aero sobre la mitad superior */}
+              <ellipse cx={cx} cy={cy - 44} rx={104} ry={66} fill="url(#wii-glass-shine)" />
+
+              {/* Eje central estilo agujero de Disco Wii (sin botón) */}
+              <circle
+                cx={cx}
+                cy={cy}
+                r={26}
+                fill="url(#wii-hub-grad)"
+                stroke={isDark ? '#38BDF8' : '#9EB0C5'}
+                strokeWidth="2.5"
+              />
+              <circle
+                cx={cx}
+                cy={cy}
+                r={11}
+                fill={isDark ? '#0B121D' : '#EBF0F6'}
+                stroke="#34B6F4"
+                strokeWidth="2"
+              />
+            </svg>
+
+            {/* Íconos en medallones plásticos Wii SIEMPRE DERECHOS */}
+            {slices.map((slice, idx) => {
+              const midDeg = idx * sliceAngle + sliceAngle / 2;
+              const rad = ((midDeg - 90) * Math.PI) / 180;
+              const leftPct = 50 + 27.5 * Math.cos(rad);
+              const topPct = 50 + 27.5 * Math.sin(rad);
+              const meta = getBenefitMeta(slice.tipo, slice.titulo);
+              const isWinner = !spinning && winningIndex === idx;
+              const outOfStock = slice.stock <= 0;
+
+              return (
+                <div
+                  key={slice.id}
+                  className="pointer-events-none absolute -translate-x-1/2 -translate-y-1/2"
+                  style={{ left: `${leftPct}%`, top: `${topPct}%` }}
+                >
+                  <div
+                    className="flex h-11 w-11 sm:h-12 sm:w-12 items-center justify-center rounded-full text-xl sm:text-2xl"
+                    style={{
+                      transform: `rotate(${-rotationDeg}deg)`,
+                      transition: spinTransition,
+                      opacity: outOfStock ? 0.4 : 1,
+                      background: isWinner
+                        ? 'linear-gradient(180deg, #5FD5FF 0%, #0095E0 100%)'
+                        : isDark
+                          ? 'linear-gradient(180deg, #2B405D 0%, #152236 100%)'
+                          : 'linear-gradient(180deg, #FFFFFF 0%, #E1E8F0 100%)',
+                      border: `2px solid ${
+                        isWinner ? '#FFFFFF' : isDark ? '#46678F' : '#AEBDCE'
+                      }`,
+                      boxShadow: isWinner
+                        ? '0 0 16px rgba(52,182,244,0.85), inset 0 2px 2px rgba(255,255,255,0.6)'
+                        : '0 3px 8px rgba(0,0,0,0.18), inset 0 2px 1px rgba(255,255,255,0.45)',
+                    }}
+                  >
+                    <span role="img" aria-label={slice.titulo}>
+                      {meta.icon}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  /* ========================================================================
+     RULETA PIXEL-ART CRT PARA TEMA 1 (TERMINAL)
+     ======================================================================== */
   return (
     <div className="relative mx-auto flex flex-col items-center justify-center select-none py-2">
-      {/* Halo de fósforo CRT */}
-      <div
-        className={`pointer-events-none absolute h-[280px] w-[280px] sm:h-[320px] sm:w-[320px] rounded-full blur-3xl transition-opacity duration-500 ${
-          spinning
-            ? 'bg-[#C9F72D]/25 opacity-100'
-            : winningIndex !== null
-              ? 'bg-[#6ABD45]/25 opacity-95'
-              : 'bg-[#067432]/25 opacity-75'
-        }`}
-      />
-
-      {/* Puntero pixel-art fijo arriba a las 12 en punto */}
       <div className="relative z-30 -mb-3.5 flex flex-col items-center">
         <svg
           width="32"
@@ -279,7 +465,6 @@ export function EkoRouletteWheel({
         </svg>
       </div>
 
-      {/* Ruleta pixelada giratoria */}
       <div className="relative h-[292px] w-[292px] sm:h-[336px] sm:w-[336px]">
         <div
           className="relative h-full w-full"
@@ -294,11 +479,9 @@ export function EkoRouletteWheel({
             style={{ imageRendering: 'pixelated' }}
           />
 
-          {/* Íconos de los premios SIEMPRE DERECHOS (contra-rotados al mismo ángulo exacto) */}
           {slices.map((slice, idx) => {
             const midDeg = idx * sliceAngle + sliceAngle / 2;
             const rad = ((midDeg - 90) * Math.PI) / 180;
-            // Radio al 58% del centro al borde
             const leftPct = 50 + 27.5 * Math.cos(rad);
             const topPct = 50 + 27.5 * Math.sin(rad);
             const meta = getBenefitMeta(slice.tipo, slice.titulo);
