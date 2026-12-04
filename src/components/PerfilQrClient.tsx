@@ -187,7 +187,7 @@ export function PerfilQrClient({
             type="button"
             disabled={saving}
             onClick={() => fileInputRef.current?.click()}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-[#C9F72D]/60 bg-[#C9F72D]/10 px-3 py-1.5 text-[11px] font-bold tracking-wider text-[#C9F72D] hover:bg-[#C9F72D] hover:text-black transition disabled:opacity-50"
+            className="inline-flex min-h-[46px] items-center justify-center gap-2 rounded-xl border border-[#C9F72D]/70 bg-[#C9F72D]/10 px-4 py-2.5 text-xs font-bold tracking-wider text-[#C9F72D] hover:bg-[#C9F72D] hover:text-black transition disabled:opacity-50"
           >
             {saving ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -202,7 +202,7 @@ export function PerfilQrClient({
               type="button"
               disabled={saving}
               onClick={handleRemovePhoto}
-              className="inline-flex items-center gap-1 rounded-xl border border-white/15 bg-white/5 px-2.5 py-1.5 text-[11px] font-bold tracking-wider text-[#EBF1FF]/70 hover:border-red-400/60 hover:text-red-300 transition disabled:opacity-50"
+              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-xs font-bold tracking-wider text-[#EBF1FF]/80 hover:border-red-400/60 hover:text-red-300 transition disabled:opacity-50"
               title="Volver al QR clásico"
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -238,7 +238,7 @@ export function PerfilQrClient({
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
-                className="rounded-full bg-white/10 p-1.5 text-[#EBF1FF] hover:bg-white/20"
+                className="flex h-11 w-11 items-center justify-center rounded-full bg-white/15 text-[#EBF1FF] hover:bg-white/25"
                 aria-label="Cerrar QR ampliado"
               >
                 <X className="h-4 w-4" />

@@ -174,7 +174,7 @@ export default function EkoPage() {
         <div className="flex flex-wrap gap-3">
           <button
             onClick={toggleAudio}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#C9F72D] px-6 py-3 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.97]"
+            className="inline-flex min-h-[50px] w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl bg-[#C9F72D] px-7 py-3.5 text-sm font-bold uppercase tracking-wider text-black transition active:scale-[0.97]"
           >
             {enPista ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
             {enPista ? 'Pausar audio' : 'Conectar al DJ'}
@@ -191,7 +191,7 @@ export default function EkoPage() {
               <button
                 type="button"
                 onClick={forzarReconexion}
-                className="inline-flex items-center gap-1 rounded-lg border border-white/20 px-2.5 py-0.5 text-[10px] hover:bg-white/10"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/25 px-3.5 py-2 text-xs font-semibold hover:bg-white/10"
               >
                 <RefreshCw className="h-3 w-3" />
                 Resincronizar
@@ -214,21 +214,21 @@ export default function EkoPage() {
             <button
               type="button"
               onClick={() => adjustSyncNudge(-50)}
-              className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] hover:bg-white/10"
+              className="min-h-[40px] rounded-lg border border-white/20 px-3.5 py-2 text-xs font-semibold hover:bg-white/10"
             >
               −50 ms
             </button>
             <button
               type="button"
               onClick={resetSyncNudge}
-              className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] hover:bg-white/10"
+              className="min-h-[40px] rounded-lg border border-white/20 px-3.5 py-2 text-xs font-semibold hover:bg-white/10"
             >
               0 ms
             </button>
             <button
               type="button"
               onClick={() => adjustSyncNudge(50)}
-              className="rounded-md border border-white/15 px-2 py-0.5 text-[10px] hover:bg-white/10"
+              className="min-h-[40px] rounded-lg border border-white/20 px-3.5 py-2 text-xs font-semibold hover:bg-white/10"
             >
               +50 ms
             </button>
@@ -263,7 +263,7 @@ export default function EkoPage() {
           <button
             onClick={girarRuleta}
             disabled={tickets <= 0 || girando}
-            className="inline-flex items-center gap-2 rounded-xl bg-[#6ABD45] px-6 py-3 text-xs font-bold uppercase tracking-wider text-black transition active:scale-[0.97] disabled:opacity-35"
+            className="inline-flex min-h-[52px] w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl bg-[#6ABD45] px-8 py-3.5 text-sm font-bold uppercase tracking-wider text-black transition active:scale-[0.97] disabled:opacity-35"
           >
             <Headphones className="h-4 w-4" />
             {girando ? 'Girando ruleta...' : 'Girar ruleta (1 ticket)'}

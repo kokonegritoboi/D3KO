@@ -173,7 +173,7 @@ export function EkoRouletteWheel({
           type="button"
           onClick={onSpin}
           disabled={!canSpin || spinning}
-          className="absolute left-1/2 top-1/2 z-10 flex h-[68px] w-[68px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 border-[#C9F72D] bg-[#020804] text-[10px] font-bold tracking-widest text-[#C9F72D] shadow-[0_0_18px_rgba(201,247,45,0.4)] transition hover:bg-[#C9F72D] hover:text-black active:scale-95 disabled:border-[#067432] disabled:text-[#6ABD45]/50 disabled:shadow-none disabled:hover:bg-[#020804]"
+          className="absolute left-1/2 top-1/2 z-10 flex h-[78px] w-[78px] -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center rounded-full border-2 border-[#C9F72D] bg-[#020804] text-xs font-bold tracking-widest text-[#C9F72D] shadow-[0_0_18px_rgba(201,247,45,0.4)] transition hover:bg-[#C9F72D] hover:text-black active:scale-95 disabled:border-[#067432] disabled:text-[#6ABD45]/50 disabled:shadow-none disabled:hover:bg-[#020804]"
         >
           <span>{spinning ? '...' : 'GIRAR'}</span>
         </button>

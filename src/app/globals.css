@@ -160,3 +160,18 @@ input:focus, select:focus, textarea:focus {
 ::-webkit-scrollbar-thumb:hover {
   background: #6ABD45;
 }
+
+/* Accesibilidad táctil global: botones más cómodos y sin retardo de doble toque en móvil */
+button,
+[role="button"] {
+  touch-action: manipulation;
+}
+
+main button:not([data-compact="true"]) {
+  min-height: 44px;
+}
+
+main a.rounded-xl,
+main a.rounded-lg {
+  min-height: 44px;
+}
