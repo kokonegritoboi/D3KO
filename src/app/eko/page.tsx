@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useEkoAudio } from '@/components/EkoAudioProvider';
-import { BarcodeBox } from '@/components/BarcodeBox';
 import { EkoRouletteWheel } from '@/components/EkoRouletteWheel';
 import { getBenefitMeta } from '@/lib/beneficios-nativos';
 import { ArrowRight, Headphones, Sparkles, Play, Pause, Radio, RefreshCw, Zap } from 'lucide-react';
@@ -137,7 +136,7 @@ export default function EkoPage() {
     const targetIdx = foundIdx >= 0 ? foundIdx : 0;
 
     const sliceCenterDeg = targetIdx * sliceAngle + sliceAngle / 2;
-    const jitter = (Math.random() - 0.5) * sliceAngle * 0.42;
+    const jitter = (Math.random() - 0.5) * sliceAngle * 0.35;
     const desiredMod = (360 - ((sliceCenterDeg + jitter) % 360) + 360) % 360;
 
     setWheelRotation((prev) => {
@@ -168,7 +167,7 @@ export default function EkoPage() {
 
   return (
     <main className="mx-auto max-w-4xl px-4 py-6 space-y-6 deko-enter">
-      <section className="deko-card deko-bracket border-[#C9F72D]/50 bg-[#C9F72D]/[0.05] p-6 space-y-5">
+      <section className="deko-card deko-bracket border-[#C9F72D]/50 bg-[#C9F72D]/[0.05] p-5 sm:p-6 space-y-5">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-[10px] font-bold tracking-[0.22em] text-[#C9F72D]">
@@ -254,13 +253,13 @@ export default function EkoPage() {
         </div>
       </section>
 
-      <section className="deko-card deko-bracket p-6 space-y-5">
-        <div className="flex items-center justify-between">
+      <section className="deko-card deko-bracket p-5 sm:p-6 space-y-5">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Sparkles className="h-5 w-5 text-[#C9F72D]" />
             <h2 className="disp text-lg">RULETA DE BENEFICIOS</h2>
           </div>
-          <span className="rounded-lg border border-[#C9F72D]/40 bg-[#C9F72D]/15 px-3 py-1.5 text-xs font-bold text-[#C9F72D]">
+          <span className="shrink-0 rounded-lg border border-[#C9F72D]/40 bg-[#C9F72D]/15 px-3 py-1.5 text-xs font-bold text-[#C9F72D]">
             {tickets} {tickets === 1 ? 'ticket' : 'tickets'}
           </span>
         </div>
@@ -269,8 +268,6 @@ export default function EkoPage() {
           premios={premios}
           rotationDeg={wheelRotation}
           spinning={girando}
-          canSpin={tickets > 0 && Boolean(eventoId)}
-          onSpin={girarRuleta}
           winningIndex={winningIndex}
         />
 
@@ -280,98 +277,114 @@ export default function EkoPage() {
           <button
             onClick={girarRuleta}
             disabled={tickets <= 0 || girando}
-            className="inline-flex min-h-[52px] w-full sm:w-auto items-center justify-center gap-2.5 rounded-xl bg-[#6ABD45] px-8 py-3.5 text-sm font-bold uppercase tracking-wider text-black transition active:scale-[0.97] disabled:opacity-35"
+            className="inline-flex min-h-[54px] w-full sm:w-auto sm:min-w-[260px] items-center justify-center gap-2.5 rounded-xl bg-[#6ABD45] px-8 py-3.5 text-sm font-extrabold uppercase tracking-wider text-black transition active:scale-[0.97] disabled:opacity-35"
           >
-            <Headphones className="h-4 w-4" />
+            <Headphones className="h-5 w-5" />
             {girando ? 'Girando ruleta...' : 'Girar ruleta (1 ticket)'}
           </button>
         </div>
 
         {ultimoPremio && ultimoMeta && (
-          <div className="deko-card-pop rounded-2xl border-2 border-[#C9F72D]/70 bg-[#C9F72D]/10 p-5 space-y-4 text-center">
-            <div className="space-y-1">
-              <span
-                className="inline-block rounded-full border px-3 py-0.5 text-[10px] font-extrabold tracking-widest"
-                style={{ borderColor: ultimoMeta.accent, color: ultimoMeta.accent }}
-              >
-                {ultimoMeta.badge}
-              </span>
-              <p className="disp text-xl text-[#EBF1FF] pt-1">
-                ¡Ganaste: {ultimoPremio.titulo}!
-              </p>
-              <p className="text-xs text-[#EBF1FF]/75">{ultimoMeta.description}</p>
+          <div className="deko-card-pop rounded-2xl border-2 border-[#C9F72D]/70 bg-[#C9F72D]/10 p-5 space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#C9F72D]/60 bg-black/70 text-2xl">
+                {ultimoMeta.icon}
+              </div>
+              <div className="min-w-0 space-y-1">
+                <span
+                  className="inline-block rounded-full border px-2.5 py-0.5 text-[10px] font-extrabold tracking-widest"
+                  style={{ borderColor: ultimoMeta.accent, color: ultimoMeta.accent }}
+                >
+                  {ultimoMeta.badge}
+                </span>
+                <p className="disp text-xl text-[#EBF1FF] leading-tight">
+                  ¡Ganaste: {ultimoPremio.titulo}!
+                </p>
+                <p className="text-xs text-[#EBF1FF]/75">{ultimoMeta.description}</p>
+              </div>
             </div>
 
-            {ultimoMeta.appliesToOrder && (
-              <div className="flex justify-center">
-                <Link
-                  href={`/?beneficio=${ultimoPremio.giroId}`}
-                  className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-[#C9F72D] px-6 py-3 text-xs font-extrabold uppercase tracking-wider text-black shadow-[0_0_20px_rgba(201,247,45,0.4)] transition active:scale-[0.97]"
-                >
-                  <Zap className="h-4 w-4" />
-                  {ultimoMeta.actionLabel}
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
+            {ultimoMeta.appliesToOrder ? (
+              <Link
+                href={`/?beneficio=${ultimoPremio.giroId}`}
+                className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#C9F72D] px-6 py-3.5 text-sm font-extrabold uppercase tracking-wider text-black shadow-[0_0_20px_rgba(201,247,45,0.4)] transition active:scale-[0.98]"
+              >
+                <Zap className="h-4 w-4" />
+                USAR
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            ) : (
+              <div className="rounded-xl border border-[#067432] bg-black/60 px-4 py-3 text-center text-xs font-mono font-bold text-[#C9F72D]">
+                CÓDIGO EN BARRA: {ultimoPremio.codigo}
               </div>
             )}
-
-            <div className="pt-1">
-              <BarcodeBox value={ultimoPremio.codigo} caption={ultimoPremio.titulo} />
-            </div>
           </div>
         )}
 
+        {/* Leyenda de premios adaptada a móvil */}
         {premios.length > 0 && (
-          <div className="grid gap-2.5 border-t border-[#067432]/40 pt-4 sm:grid-cols-2">
-            {premios.map((p, idx) => {
-              const meta = getBenefitMeta(p.tipo, p.titulo);
-              return (
-                <div
-                  key={p.id}
-                  className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-xs transition ${
-                    winningIndex === idx && !girando
-                      ? 'border-[#C9F72D] bg-[#C9F72D]/10'
-                      : 'border-[#067432]/50 bg-black/60'
-                  }`}
-                >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <span className="text-base shrink-0">{meta.icon}</span>
-                    <div className="min-w-0">
-                      <p className="font-semibold truncate">{p.titulo}</p>
-                      <p className="text-[10px]" style={{ color: meta.accent }}>
-                        {meta.appliesToOrder ? 'Integrado con Pedir' : 'Canje en barra'}
-                      </p>
+          <div className="space-y-2 border-t border-[#067432]/40 pt-4">
+            <p className="text-[10px] font-bold uppercase tracking-widest text-[#EBF1FF]/55">
+              Premios en la ruleta
+            </p>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              {premios.map((p, idx) => {
+                const meta = getBenefitMeta(p.tipo, p.titulo);
+                const isWinner = winningIndex === idx && !girando;
+                return (
+                  <div
+                    key={p.id}
+                    className={`flex items-center gap-3 rounded-xl border p-3 transition ${
+                      isWinner
+                        ? 'border-[#C9F72D] bg-[#C9F72D]/10'
+                        : 'border-[#067432]/50 bg-black/60'
+                    }`}
+                  >
+                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg border border-[#067432]/70 bg-[#020804] text-xl">
+                      {meta.icon}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-xs font-bold text-[#EBF1FF] leading-snug">{p.titulo}</p>
+                      <div className="mt-0.5 flex items-center justify-between gap-2 text-[10px]">
+                        <span style={{ color: meta.accent }} className="font-semibold">
+                          {meta.appliesToOrder ? 'Listo para usar' : 'Beneficio local'}
+                        </span>
+                        <span className="text-[#EBF1FF]/55 shrink-0">Stock: {p.stock}</span>
+                      </div>
                     </div>
                   </div>
-                  <span className="text-[10px] text-[#EBF1FF]/55 shrink-0">
-                    Stock: {p.stock}
-                  </span>
-                </div>
-              );
-            })}
+                );
+              })}
+            </div>
           </div>
         )}
       </section>
 
       {giros.length > 0 && (
-        <section className="deko-card p-6 space-y-4">
+        <section className="deko-card p-5 sm:p-6 space-y-4">
           <h2 className="disp text-lg">TUS BENEFICIOS GANADOS</h2>
-          <div className="space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {giros.map((g) => {
               const meta = getBenefitMeta(g.premio_tipo, g.premio_titulo);
               return (
                 <div
                   key={g.id}
-                  className="flex flex-col items-center justify-between gap-4 rounded-xl border border-[#067432]/50 bg-black/60 p-4 sm:flex-row"
+                  className={`flex flex-col justify-between gap-4 rounded-2xl border p-4 ${
+                    g.canjeado
+                      ? 'border-white/10 bg-black/40 opacity-70'
+                      : 'border-[#067432]/70 bg-black/70'
+                  }`}
                 >
-                  <div className="space-y-1.5 text-center sm:text-left">
-                    <p className="text-sm font-bold flex items-center justify-center sm:justify-start gap-2">
-                      <span>{meta.icon}</span>
-                      <span>{g.premio_titulo}</span>
-                    </p>
-                    <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl border border-[#067432]/70 bg-[#020804] text-2xl">
+                      {meta.icon}
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <p className="text-sm font-bold text-[#EBF1FF] leading-snug">
+                        {g.premio_titulo}
+                      </p>
                       <span
-                        className={`inline-block rounded-lg border px-2.5 py-0.5 text-[10px] font-bold ${
+                        className={`inline-block rounded-lg border px-2 py-0.5 text-[10px] font-bold tracking-wider ${
                           g.canjeado
                             ? 'border-white/20 text-[#EBF1FF]/45'
                             : 'border-[#C9F72D]/60 text-[#C9F72D]'
@@ -379,18 +392,24 @@ export default function EkoPage() {
                       >
                         {g.canjeado ? 'CANJEADO' : 'DISPONIBLE · 1 USO'}
                       </span>
-                      {!g.canjeado && meta.appliesToOrder && (
-                        <Link
-                          href={`/?beneficio=${g.id}`}
-                          className="inline-flex min-h-[38px] items-center gap-1.5 rounded-xl bg-[#C9F72D] px-3.5 py-1.5 text-[11px] font-extrabold uppercase text-black"
-                        >
-                          <Zap className="h-3.5 w-3.5" />
-                          Usar en Pedir
-                        </Link>
-                      )}
                     </div>
                   </div>
-                  {!g.canjeado && <BarcodeBox value={g.codigo_canje} />}
+
+                  {!g.canjeado && meta.appliesToOrder && (
+                    <Link
+                      href={`/?beneficio=${g.id}`}
+                      className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#C9F72D] px-5 py-3 text-sm font-extrabold uppercase tracking-wider text-black transition active:scale-[0.98]"
+                    >
+                      <Zap className="h-4 w-4" />
+                      USAR
+                    </Link>
+                  )}
+
+                  {!g.canjeado && !meta.appliesToOrder && (
+                    <div className="rounded-xl border border-[#067432]/60 bg-[#020804] px-3 py-2.5 text-center font-mono text-xs font-bold text-[#C9F72D]">
+                      CÓDIGO: {g.codigo_canje}
+                    </div>
+                  )}
                 </div>
               );
             })}
