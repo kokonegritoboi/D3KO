@@ -1,8 +1,7 @@
-@import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=VT323&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Nunito:wght@500;600;700;800&family=Share+Tech+Mono&family=VT323&display=swap');
 @import "tailwindcss";
 
-:root,
-html[data-theme="tema-1"] {
+:root {
   --negro: #000000;
   --negro-panel: #030905;
   --blanco: #EBF1FF;
@@ -13,176 +12,36 @@ html[data-theme="tema-1"] {
   --alerta: #FF4D2E;
   --deko-sidebar-w: 232px;
 
-  /* Halftone pixelado nítido: fuerte en el fondo exterior, sutil en superficies para mantener contraste AAA */
   --ht-canvas:
     radial-gradient(rgba(106, 189, 69, 0.24) 1px, transparent 0),
     radial-gradient(rgba(6, 116, 50, 0.28) 1px, transparent 0);
   --ht-card-subtle:
     radial-gradient(rgba(106, 189, 69, 0.065) 1px, transparent 0),
     radial-gradient(rgba(6, 116, 50, 0.055) 1px, transparent 0);
+  --ht-canvas-light:
+    radial-gradient(rgba(16, 24, 43, 0.16) 1px, transparent 0),
+    radial-gradient(rgba(16, 24, 43, 0.1) 1px, transparent 0);
+  --ht-card-light:
+    radial-gradient(rgba(16, 24, 43, 0.05) 1px, transparent 0),
+    radial-gradient(rgba(6, 116, 50, 0.04) 1px, transparent 0);
 }
-
-/* ==========================================================================
-   TEMA 1 — DITHER HALFTONE × WINDOWS 95 BRUTAL (ALTO CONTRASTE)
-   ========================================================================== */
 
 *, *::before, *::after {
   box-sizing: border-box;
-  border-radius: 0px !important;
 }
 
 html, body {
-  background-color: #020503;
-  background-image: var(--ht-canvas);
-  background-size: 6px 6px;
-  background-position: 0 0, 3px 3px;
-  color: var(--blanco);
-  font-family: 'Share Tech Mono', 'VT323', ui-monospace, monospace;
-  letter-spacing: 0.03em;
-  -webkit-font-smoothing: antialiased;
   min-height: 100dvh;
   overflow-x: hidden;
-}
-
-/* Sin blurs suaves ni halos difusos en Tema 1 */
-[class*="backdrop-blur"] {
-  backdrop-filter: none !important;
-  -webkit-backdrop-filter: none !important;
-}
-
-[class*="blur-3xl"],
-[class*="blur-2xl"],
-[class*="blur-xl"] {
-  display: none !important;
-}
-
-.disp, h1, h2, h3 {
-  font-family: 'VT323', 'Share Tech Mono', ui-monospace, monospace;
-  font-weight: 400;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  text-shadow: 2px 2px 0px #000000;
-}
-
-.term-retro {
-  font-family: 'VT323', 'Share Tech Mono', monospace;
-  letter-spacing: 0.08em;
-}
-
-/* Tarjeta Windows 95: bisel 3D duro + sombra sólida 4px + interior oscuro de alto contraste */
-.deko-card {
-  position: relative;
-  background-color: #030A05;
-  background-image: var(--ht-card-subtle);
-  background-size: 6px 6px;
-  background-position: 0 0, 3px 3px;
-  border-width: 2px;
-  border-style: solid;
-  border-top-color: #6ABD45;
-  border-left-color: #6ABD45;
-  border-right-color: #067432;
-  border-bottom-color: #067432;
-  box-shadow:
-    inset 1px 1px 0px rgba(201, 247, 45, 0.2),
-    inset -2px -2px 0px #000000,
-    4px 4px 0px #067432;
-  transition: transform 0.08s steps(2, end), border-color 0.08s steps(2, end);
-}
-
-.deko-card-interactive:hover {
-  border-top-color: #C9F72D;
-  border-left-color: #C9F72D;
-  box-shadow:
-    inset 1px 1px 0px rgba(201, 247, 45, 0.35),
-    inset -2px -2px 0px #000000,
-    5px 5px 0px #6ABD45;
-}
-
-.deko-bracket {
-  border-top: 5px solid #C9F72D;
-}
-
-nav,
-aside {
-  background-color: #020804;
-  border-color: #6ABD45;
-  box-shadow: 3px 0px 0px #067432;
-}
-
-/* Botones Windows 95 limpios: contraste sólido (sin trama encima del texto) + bisel 3D */
-button,
-[role="button"],
-main a[class*="bg-[#"],
-main a[class*="border"] {
-  touch-action: manipulation;
-  border-width: 2px;
-  border-style: solid;
-  box-shadow:
-    inset 2px 2px 0px rgba(255, 255, 255, 0.2),
-    inset -2px -2px 0px rgba(0, 0, 0, 0.55),
-    3px 3px 0px #000000;
-  transition: transform 0.06s steps(2, end), box-shadow 0.06s steps(2, end);
-}
-
-button:not(:disabled):active,
-main a[class*="bg-[#"]:active {
-  transform: translate(2px, 2px);
-  box-shadow:
-    inset 2px 2px 0px rgba(0, 0, 0, 0.7),
-    inset -1px -1px 0px rgba(255, 255, 255, 0.12),
-    1px 1px 0px #000000;
-}
-
-.deko-btn-primary {
-  background-color: #6ABD45;
-  color: #000000;
-  border: 2px solid #C9F72D;
-  border-right-color: #067432;
-  border-bottom-color: #067432;
-  font-family: 'Share Tech Mono', monospace;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.deko-btn-primary:hover {
-  background-color: #C9F72D;
-  color: #000000;
-}
-
-/* Cajas de texto hundidas estilo Win95 con fondo sólido oscuro de máxima legibilidad */
-input,
-select,
-textarea {
-  font-family: 'Share Tech Mono', ui-monospace, monospace;
-  background-color: #020603 !important;
-  background-image: none !important;
-  color: #EBF1FF !important;
-  border: 2px solid #067432 !important;
-  border-top-color: #000000 !important;
-  border-left-color: #000000 !important;
-  border-right-color: #6ABD45 !important;
-  border-bottom-color: #6ABD45 !important;
-  box-shadow: inset 2px 2px 0px #000000 !important;
-}
-
-input::placeholder,
-textarea::placeholder {
-  color: rgba(235, 241, 255, 0.45);
-}
-
-input:focus,
-select:focus,
-textarea:focus {
-  outline: 2px solid #C9F72D !important;
-  outline-offset: 1px;
-}
-
-.border-t {
-  border-top-style: dashed;
+  -webkit-font-smoothing: antialiased;
 }
 
 /* Accesibilidad táctil global */
+button,
+[role="button"] {
+  touch-action: manipulation;
+}
+
 main button:not([data-compact="true"]) {
   min-height: 44px;
 }
@@ -207,43 +66,503 @@ main a.rounded-lg {
   50%, 100% { opacity: 0; }
 }
 
-.deko-enter {
-  animation: dekoFadeUp 0.2s steps(4, end) both;
-}
-
-.deko-card-pop {
-  animation: dekoCardPop 0.18s steps(4, end) both;
-}
-
 .deko-cursor {
   display: inline-block;
   width: 0.55em;
   height: 0.9em;
-  background: #C9F72D;
+  background: currentColor;
   vertical-align: -0.1em;
   margin-left: 4px;
   animation: dekoBlink 1s step-end infinite;
 }
 
+/* ==========================================================================
+   TEMA 1 — DITHER HALFTONE × WINDOWS 95 BRUTAL (OSCURO + CLARO)
+   ========================================================================== */
+
+html[data-theme="tema-1"] *,
+html[data-theme="tema-1"] *::before,
+html[data-theme="tema-1"] *::after {
+  border-radius: 0px !important;
+}
+
+html[data-theme="tema-1"],
+html[data-theme="tema-1"] body {
+  background-color: #020503;
+  background-image: var(--ht-canvas);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+  color: #EBF1FF;
+  font-family: 'Share Tech Mono', 'VT323', ui-monospace, monospace;
+  letter-spacing: 0.03em;
+}
+
+html[data-theme="tema-1"] [class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+html[data-theme="tema-1"] [class*="blur-3xl"],
+html[data-theme="tema-1"] [class*="blur-2xl"],
+html[data-theme="tema-1"] [class*="blur-xl"] {
+  display: none !important;
+}
+
+html[data-theme="tema-1"] .disp,
+html[data-theme="tema-1"] h1,
+html[data-theme="tema-1"] h2,
+html[data-theme="tema-1"] h3 {
+  font-family: 'VT323', 'Share Tech Mono', ui-monospace, monospace;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: 2px 2px 0px #000000;
+}
+
+html[data-theme="tema-1"] .deko-card {
+  position: relative;
+  background-color: #030A05;
+  background-image: var(--ht-card-subtle);
+  background-size: 6px 6px;
+  background-position: 0 0, 3px 3px;
+  border-width: 2px;
+  border-style: solid;
+  border-top-color: #6ABD45;
+  border-left-color: #6ABD45;
+  border-right-color: #067432;
+  border-bottom-color: #067432;
+  box-shadow:
+    inset 1px 1px 0px rgba(201, 247, 45, 0.2),
+    inset -2px -2px 0px #000000,
+    4px 4px 0px #067432;
+  transition: transform 0.08s steps(2, end), border-color 0.08s steps(2, end);
+}
+
+html[data-theme="tema-1"] .deko-card-interactive:hover {
+  border-top-color: #C9F72D;
+  border-left-color: #C9F72D;
+  box-shadow:
+    inset 1px 1px 0px rgba(201, 247, 45, 0.35),
+    inset -2px -2px 0px #000000,
+    5px 5px 0px #6ABD45;
+}
+
+html[data-theme="tema-1"] .deko-bracket {
+  border-top: 5px solid #C9F72D;
+}
+
+html[data-theme="tema-1"] nav,
+html[data-theme="tema-1"] aside {
+  background-color: #020804;
+  border-color: #6ABD45;
+  box-shadow: 3px 0px 0px #067432;
+}
+
+html[data-theme="tema-1"] button,
+html[data-theme="tema-1"] [role="button"],
+html[data-theme="tema-1"] main a[class*="bg-[#"],
+html[data-theme="tema-1"] main a[class*="border"] {
+  border-width: 2px;
+  border-style: solid;
+  box-shadow:
+    inset 2px 2px 0px rgba(255, 255, 255, 0.2),
+    inset -2px -2px 0px rgba(0, 0, 0, 0.55),
+    3px 3px 0px #000000;
+  transition: transform 0.06s steps(2, end), box-shadow 0.06s steps(2, end);
+}
+
+html[data-theme="tema-1"] button:not(:disabled):active,
+html[data-theme="tema-1"] main a[class*="bg-[#"]:active {
+  transform: translate(2px, 2px);
+  box-shadow:
+    inset 2px 2px 0px rgba(0, 0, 0, 0.7),
+    inset -1px -1px 0px rgba(255, 255, 255, 0.12),
+    1px 1px 0px #000000;
+}
+
+html[data-theme="tema-1"] input,
+html[data-theme="tema-1"] select,
+html[data-theme="tema-1"] textarea {
+  font-family: 'Share Tech Mono', ui-monospace, monospace;
+  background-color: #020603 !important;
+  background-image: none !important;
+  color: #EBF1FF !important;
+  border: 2px solid #067432 !important;
+  border-top-color: #000000 !important;
+  border-left-color: #000000 !important;
+  border-right-color: #6ABD45 !important;
+  border-bottom-color: #6ABD45 !important;
+  box-shadow: inset 2px 2px 0px #000000 !important;
+}
+
+html[data-theme="tema-1"] .border-t {
+  border-top-style: dashed;
+}
+
+html[data-theme="tema-1"] .deko-enter {
+  animation: dekoFadeUp 0.2s steps(4, end) both;
+}
+
+html[data-theme="tema-1"] .deko-card-pop {
+  animation: dekoCardPop 0.18s steps(4, end) both;
+}
+
+/* --- TEMA 1: MODO CLARO (PRINT PAPER DITHER × WIN95, estilo @DN25) --- */
+html[data-theme="tema-1"][data-mode="light"],
+html[data-theme="tema-1"][data-mode="light"] body {
+  background-color: #E8EAE4 !important;
+  background-image: var(--ht-canvas-light) !important;
+  color: #10182B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] .disp,
+html[data-theme="tema-1"][data-mode="light"] h1,
+html[data-theme="tema-1"][data-mode="light"] h2,
+html[data-theme="tema-1"][data-mode="light"] h3 {
+  color: #10182B;
+  text-shadow: 2px 2px 0px rgba(16, 24, 43, 0.14);
+}
+
+html[data-theme="tema-1"][data-mode="light"] .deko-card {
+  background-color: #F7F8F4 !important;
+  background-image: var(--ht-card-light) !important;
+  color: #10182B !important;
+  border-top-color: #FFFFFF !important;
+  border-left-color: #FFFFFF !important;
+  border-right-color: #10182B !important;
+  border-bottom-color: #10182B !important;
+  box-shadow:
+    inset 1px 1px 0px #FFFFFF,
+    inset -2px -2px 0px #C8CEC2,
+    4px 4px 0px #10182B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] .deko-bracket {
+  border-top-color: #10182B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] header,
+html[data-theme="tema-1"][data-mode="light"] aside,
+html[data-theme="tema-1"][data-mode="light"] nav {
+  background-color: #EFF1EC !important;
+  border-color: #10182B !important;
+  color: #10182B !important;
+  box-shadow: 3px 0px 0px #10182B;
+}
+
+html[data-theme="tema-1"][data-mode="light"] [class*="bg-black"],
+html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#0"] {
+  background-color: #ECEFE8 !important;
+  color: #10182B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] [class*="text-[#EBF1FF]"] {
+  color: #10182B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] [class*="text-[#C9F72D]"],
+html[data-theme="tema-1"][data-mode="light"] [class*="text-[#6ABD45]"] {
+  color: #06632B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#C9F72D]"],
+html[data-theme="tema-1"][data-mode="light"] [class*="bg-[#6ABD45]"] {
+  color: #050C07 !important;
+  border-color: #10182B !important;
+}
+
+html[data-theme="tema-1"][data-mode="light"] input,
+html[data-theme="tema-1"][data-mode="light"] select,
+html[data-theme="tema-1"][data-mode="light"] textarea {
+  background-color: #FFFFFF !important;
+  color: #10182B !important;
+  border-top-color: #10182B !important;
+  border-left-color: #10182B !important;
+  border-right-color: #FFFFFF !important;
+  border-bottom-color: #FFFFFF !important;
+  box-shadow: inset 2px 2px 0px #C8CEC2 !important;
+}
+
+/* ==========================================================================
+   TEMA 2 — CONSOLA NINTENDO WII (FRUTIGER AERO / CANALES / CLARO + OSCURO)
+   ========================================================================== */
+
+html[data-theme="tema-2"],
+html[data-theme="tema-2"] body {
+  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  letter-spacing: 0.005em;
+}
+
+html[data-theme="tema-2"] input,
+html[data-theme="tema-2"] select,
+html[data-theme="tema-2"] textarea,
+html[data-theme="tema-2"] button {
+  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+}
+
+html[data-theme="tema-2"] .disp,
+html[data-theme="tema-2"] h1,
+html[data-theme="tema-2"] h2,
+html[data-theme="tema-2"] h3 {
+  font-family: 'Nunito', -apple-system, BlinkMacSystemFont, sans-serif !important;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  text-transform: none;
+  text-shadow: none !important;
+}
+
+html[data-theme="tema-2"] .deko-enter {
+  animation: dekoFadeUp 0.28s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+html[data-theme="tema-2"] .deko-card-pop {
+  animation: dekoCardPop 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* --- TEMA 2: MODO CLARO (WII MENU CLÁSICO: SCANLINES PLATEADAS + CANALES BRILLANTES + CYAN) --- */
+html[data-theme="tema-2"][data-mode="light"],
+html[data-theme="tema-2"][data-mode="light"] body {
+  background-color: #EEF1F6 !important;
+  background-image: repeating-linear-gradient(
+    0deg,
+    #F5F7FA 0px,
+    #F5F7FA 2px,
+    #E6EBF2 2px,
+    #E6EBF2 4px
+  ) !important;
+  color: #2B3645 !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] .deko-card {
+  border-radius: 22px !important;
+  background: linear-gradient(180deg, #FFFFFF 0%, #F4F7FB 65%, #EBF0F7 100%) !important;
+  border: 2px solid #BCC9D9 !important;
+  color: #2B3645 !important;
+  box-shadow:
+    inset 0 2px 0 #FFFFFF,
+    0 6px 18px rgba(43, 54, 69, 0.08) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.18s ease;
+}
+
+html[data-theme="tema-2"][data-mode="light"] .deko-card-interactive:hover {
+  border-color: #34B6F4 !important;
+  box-shadow:
+    inset 0 2px 0 #FFFFFF,
+    0 0 0 3px rgba(52, 182, 244, 0.28),
+    0 10px 24px rgba(0, 168, 232, 0.18) !important;
+  transform: translateY(-2px);
+}
+
+html[data-theme="tema-2"][data-mode="light"] .deko-bracket {
+  border-top: 3px solid #34B6F4 !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] header,
+html[data-theme="tema-2"][data-mode="light"] aside,
+html[data-theme="tema-2"][data-mode="light"] nav {
+  background: linear-gradient(180deg, #FFFFFF 0%, #E9EEF5 100%) !important;
+  border-color: #34B6F4 !important;
+  color: #2B3645 !important;
+  box-shadow: 0 2px 16px rgba(52, 182, 244, 0.15) !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] [class*="bg-black"],
+html[data-theme="tema-2"][data-mode="light"] [class*="bg-[#0"] {
+  background-color: #EEF3F9 !important;
+  border-radius: 16px !important;
+  border-color: #C7D4E3 !important;
+  color: #2B3645 !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] [class*="text-[#EBF1FF]"] {
+  color: #2B3645 !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] [class*="text-[#C9F72D]"],
+html[data-theme="tema-2"][data-mode="light"] [class*="text-[#6ABD45]"] {
+  color: #0088CC !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] [class*="text-[#BD9945]"] {
+  color: #B45309 !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] button,
+html[data-theme="tema-2"][data-mode="light"] main a[class*="rounded-"],
+html[data-theme="tema-2"][data-mode="light"] main a[class*="bg-[#"] {
+  border-radius: 9999px !important;
+  background: linear-gradient(180deg, #FFFFFF 0%, #E7ECF3 62%, #D8E0EB 100%);
+  border: 2px solid #AEBCCE;
+  color: #2B3645;
+  box-shadow:
+    inset 0 2px 1px #FFFFFF,
+    inset 0 -2px 3px rgba(94, 107, 123, 0.22),
+    0 3px 8px rgba(43, 54, 69, 0.12);
+  transition: transform 0.12s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+html[data-theme="tema-2"][data-mode="light"] button:hover:not(:disabled),
+html[data-theme="tema-2"][data-mode="light"] main a[class*="bg-[#"]:hover {
+  border-color: #34B6F4 !important;
+  box-shadow:
+    inset 0 2px 1px #FFFFFF,
+    0 0 0 3px rgba(52, 182, 244, 0.3),
+    0 4px 12px rgba(0, 168, 232, 0.22);
+}
+
+html[data-theme="tema-2"][data-mode="light"] button[class*="bg-[#C9F72D]"],
+html[data-theme="tema-2"][data-mode="light"] button[class*="bg-[#6ABD45]"],
+html[data-theme="tema-2"][data-mode="light"] a[class*="bg-[#C9F72D]"],
+html[data-theme="tema-2"][data-mode="light"] a[class*="bg-[#6ABD45]"] {
+  background: linear-gradient(180deg, #4FD1FF 0%, #1CA9F2 55%, #008FD9 100%) !important;
+  border-color: #0082C6 !important;
+  color: #FFFFFF !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.55),
+    0 4px 14px rgba(0, 168, 232, 0.32) !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] input,
+html[data-theme="tema-2"][data-mode="light"] select,
+html[data-theme="tema-2"][data-mode="light"] textarea {
+  border-radius: 14px !important;
+  background-color: #FFFFFF !important;
+  color: #2B3645 !important;
+  border: 2px solid #B8C7D9 !important;
+  box-shadow: inset 0 2px 5px rgba(43, 54, 69, 0.08) !important;
+}
+
+html[data-theme="tema-2"][data-mode="light"] input:focus,
+html[data-theme="tema-2"][data-mode="light"] select:focus,
+html[data-theme="tema-2"][data-mode="light"] textarea:focus {
+  border-color: #34B6F4 !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(52, 182, 244, 0.25) !important;
+}
+
+/* --- TEMA 2: MODO OSCURO (WII MIDNIGHT / HOMEBREW DARK) --- */
+html[data-theme="tema-2"][data-mode="dark"],
+html[data-theme="tema-2"][data-mode="dark"] body {
+  background-color: #0B121D !important;
+  background-image: repeating-linear-gradient(
+    0deg,
+    #0E1726 0px,
+    #0E1726 2px,
+    #131F32 2px,
+    #131F32 4px
+  ) !important;
+  color: #EDF4FC !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] .deko-card {
+  border-radius: 22px !important;
+  background: linear-gradient(180deg, #19283D 0%, #121D2E 70%, #0E1726 100%) !important;
+  border: 2px solid #2C4463 !important;
+  color: #EDF4FC !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    0 8px 24px rgba(0, 0, 0, 0.45) !important;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.18s ease;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] .deko-card-interactive:hover {
+  border-color: #38BDF8 !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 0 0 3px rgba(56, 189, 248, 0.25),
+    0 12px 28px rgba(0, 0, 0, 0.55) !important;
+  transform: translateY(-2px);
+}
+
+html[data-theme="tema-2"][data-mode="dark"] .deko-bracket {
+  border-top: 3px solid #38BDF8 !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] header,
+html[data-theme="tema-2"][data-mode="dark"] aside,
+html[data-theme="tema-2"][data-mode="dark"] nav {
+  background: linear-gradient(180deg, #152236 0%, #0E1726 100%) !important;
+  border-color: #2F4F73 !important;
+  color: #EDF4FC !important;
+  box-shadow: 0 2px 20px rgba(0, 0, 0, 0.45) !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] [class*="bg-black"],
+html[data-theme="tema-2"][data-mode="dark"] [class*="bg-[#0"] {
+  background-color: #101A29 !important;
+  border-radius: 16px !important;
+  border-color: #273D59 !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] [class*="text-[#C9F72D]"],
+html[data-theme="tema-2"][data-mode="dark"] [class*="text-[#6ABD45]"] {
+  color: #38BDF8 !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] button,
+html[data-theme="tema-2"][data-mode="dark"] main a[class*="rounded-"],
+html[data-theme="tema-2"][data-mode="dark"] main a[class*="bg-[#"] {
+  border-radius: 9999px !important;
+  background: linear-gradient(180deg, #273B57 0%, #1A2A40 65%, #142133 100%);
+  border: 2px solid #3B587E;
+  color: #EDF4FC;
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.2),
+    0 4px 12px rgba(0, 0, 0, 0.35);
+  transition: transform 0.12s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] button:hover:not(:disabled),
+html[data-theme="tema-2"][data-mode="dark"] main a[class*="bg-[#"]:hover {
+  border-color: #38BDF8 !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.28);
+}
+
+html[data-theme="tema-2"][data-mode="dark"] button[class*="bg-[#C9F72D]"],
+html[data-theme="tema-2"][data-mode="dark"] button[class*="bg-[#6ABD45]"],
+html[data-theme="tema-2"][data-mode="dark"] a[class*="bg-[#C9F72D]"],
+html[data-theme="tema-2"][data-mode="dark"] a[class*="bg-[#6ABD45]"] {
+  background: linear-gradient(180deg, #38BDF8 0%, #0284C7 100%) !important;
+  border-color: #7DD3FC !important;
+  color: #031524 !important;
+  box-shadow:
+    inset 0 2px 2px rgba(255, 255, 255, 0.45),
+    0 4px 18px rgba(56, 189, 248, 0.35) !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] input,
+html[data-theme="tema-2"][data-mode="dark"] select,
+html[data-theme="tema-2"][data-mode="dark"] textarea {
+  border-radius: 14px !important;
+  background-color: #0C1421 !important;
+  color: #EDF4FC !important;
+  border: 2px solid #2C4463 !important;
+  box-shadow: inset 0 2px 5px rgba(0, 0, 0, 0.4) !important;
+}
+
+html[data-theme="tema-2"][data-mode="dark"] input:focus,
+html[data-theme="tema-2"][data-mode="dark"] select:focus,
+html[data-theme="tema-2"][data-mode="dark"] textarea:focus {
+  border-color: #38BDF8 !important;
+  outline: none !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25) !important;
+}
+
+/* Scrollbars */
 ::-webkit-scrollbar {
-  width: 12px;
-  height: 12px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
-  background-color: #020603;
-  background-image: var(--ht-canvas);
-  background-size: 4px 4px;
-  border-left: 2px solid #067432;
+  background-color: rgba(0, 0, 0, 0.15);
 }
 
 ::-webkit-scrollbar-thumb {
   background-color: #067432;
-  border: 2px solid #6ABD45;
-  border-right-color: #000000;
-  border-bottom-color: #000000;
 }
 
-::-webkit-scrollbar-thumb:hover {
-  background-color: #C9F72D;
+html[data-theme="tema-2"] ::-webkit-scrollbar-thumb {
+  background-color: #34B6F4;
+  border-radius: 9999px;
 }

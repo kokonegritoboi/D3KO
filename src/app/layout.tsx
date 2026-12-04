@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" data-theme="tema-1">
+    <html lang="es" data-theme="tema-1" data-mode="dark">
       <body className="min-h-[100dvh] bg-black text-[#EBF1FF] antialiased">
         <ThemeLabProvider>
         <EkoAudioProvider>

@@ -5,44 +5,59 @@ import { usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 
 export type DekoThemeId = 'tema-1' | 'tema-2' | 'tema-3';
+export type ColorMode = 'dark' | 'light';
 
 export interface ThemeMeta {
   id: DekoThemeId;
+  shortLabel: string;
   label: string;
   subtitle: string;
+  defaultMode: ColorMode;
   available: boolean;
 }
 
 export const DEKO_THEMES: ThemeMeta[] = [
   {
     id: 'tema-1',
+    shortLabel: 'T1',
     label: 'TEMA 1',
-    subtitle: 'DITHER HALFTONE × WIN95',
+    subtitle: 'DITHER × WIN95',
+    defaultMode: 'dark',
     available: true,
   },
   {
     id: 'tema-2',
+    shortLabel: 'WII',
     label: 'TEMA 2',
-    subtitle: 'PRÓXIMAMENTE',
-    available: false,
+    subtitle: 'CONSOLA WII',
+    defaultMode: 'light',
+    available: true,
   },
   {
     id: 'tema-3',
+    shortLabel: 'T3',
     label: 'TEMA 3',
     subtitle: 'PRÓXIMAMENTE',
+    defaultMode: 'dark',
     available: false,
   },
 ];
 
 interface ThemeLabContextValue {
   theme: DekoThemeId;
+  mode: ColorMode;
   setTheme: (next: DekoThemeId) => void;
+  setMode: (next: ColorMode) => void;
+  toggleMode: () => void;
   trackInteraction: (eventType: string, targetLabel?: string) => void;
 }
 
 const ThemeLabContext = createContext<ThemeLabContextValue>({
   theme: 'tema-1',
+  mode: 'dark',
   setTheme: () => {},
+  setMode: () => {},
+  toggleMode: () => {},
   trackInteraction: () => {},
 });
 
@@ -67,30 +82,44 @@ export function ThemeLabProvider({ children }: { children: React.ReactNode }) {
   const supabase = createClient();
   const pathname = usePathname() || '/';
   const [theme, setThemeState] = useState<DekoThemeId>('tema-1');
+  const [mode, setModeState] = useState<ColorMode>('dark');
   const userIdRef = useRef<string | null>(null);
   const lastClickAtRef = useRef<number>(0);
 
-  // Carga tema activo (URL ?tema= o localStorage; por defecto tema-1)
   useEffect(() => {
-    let initial: DekoThemeId = 'tema-1';
+    let initialTheme: DekoThemeId = 'tema-1';
+    let initialMode: ColorMode = 'dark';
     try {
       const params = new URLSearchParams(window.location.search);
       const fromUrl = params.get('tema') as DekoThemeId | null;
-      const saved = window.localStorage.getItem('d3ko-active-theme') as DekoThemeId | null;
-      const candidate = fromUrl || saved;
-      if (candidate && DEKO_THEMES.some((t) => t.id === candidate && t.available)) {
-        initial = candidate;
+      const savedTheme = window.localStorage.getItem('d3ko-active-theme') as DekoThemeId | null;
+      const candidate = fromUrl || savedTheme;
+      const matched = DEKO_THEMES.find((t) => t.id === candidate && t.available);
+      if (matched) {
+        initialTheme = matched.id;
+        initialMode = matched.defaultMode;
+      }
+
+      const modeUrl = params.get('modo') as ColorMode | null;
+      const savedMode = window.localStorage.getItem(`d3ko-mode-${initialTheme}`) as ColorMode | null;
+      if (modeUrl === 'light' || modeUrl === 'dark') {
+        initialMode = modeUrl;
+      } else if (savedMode === 'light' || savedMode === 'dark') {
+        initialMode = savedMode;
       }
     } catch {
       // ignore
     }
-    setThemeState(initial);
-    document.documentElement.setAttribute('data-theme', initial);
+    setThemeState(initialTheme);
+    setModeState(initialMode);
+    document.documentElement.setAttribute('data-theme', initialTheme);
+    document.documentElement.setAttribute('data-mode', initialMode);
   }, []);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', theme);
-  }, [theme]);
+    document.documentElement.setAttribute('data-mode', mode);
+  }, [theme, mode]);
 
   useEffect(() => {
     supabase.auth.getUser().then(({ data }) => {
@@ -99,15 +128,40 @@ export function ThemeLabProvider({ children }: { children: React.ReactNode }) {
   }, [supabase]);
 
   const setTheme = useCallback((next: DekoThemeId) => {
-    if (!DEKO_THEMES.some((t) => t.id === next && t.available)) return;
+    const meta = DEKO_THEMES.find((t) => t.id === next && t.available);
+    if (!meta) return;
     setThemeState(next);
-    document.documentElement.setAttribute('data-theme', next);
+    let nextMode: ColorMode = meta.defaultMode;
     try {
       window.localStorage.setItem('d3ko-active-theme', next);
+      const savedForTheme = window.localStorage.getItem(`d3ko-mode-${next}`) as ColorMode | null;
+      if (savedForTheme === 'light' || savedForTheme === 'dark') {
+        nextMode = savedForTheme;
+      }
     } catch {
       // ignore
     }
+    setModeState(nextMode);
+    document.documentElement.setAttribute('data-theme', next);
+    document.documentElement.setAttribute('data-mode', nextMode);
   }, []);
+
+  const setMode = useCallback(
+    (next: ColorMode) => {
+      setModeState(next);
+      document.documentElement.setAttribute('data-mode', next);
+      try {
+        window.localStorage.setItem(`d3ko-mode-${theme}`, next);
+      } catch {
+        // ignore
+      }
+    },
+    [theme]
+  );
+
+  const toggleMode = useCallback(() => {
+    setMode(mode === 'dark' ? 'light' : 'dark');
+  }, [mode, setMode]);
 
   const trackInteraction = useCallback(
     (eventType: string, targetLabel?: string) => {
@@ -127,12 +181,10 @@ export function ThemeLabProvider({ children }: { children: React.ReactNode }) {
     [supabase, theme, pathname]
   );
 
-  // Registra vistas de pantalla por tema automáticamente
   useEffect(() => {
     trackInteraction('page_view', pathname);
   }, [pathname, theme, trackInteraction]);
 
-  // Registra clics en botones y enlaces para medir interacciones reales por tema
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const now = Date.now();
@@ -151,7 +203,7 @@ export function ThemeLabProvider({ children }: { children: React.ReactNode }) {
   }, [trackInteraction]);
 
   return (
-    <ThemeLabContext.Provider value={{ theme, setTheme, trackInteraction }}>
+    <ThemeLabContext.Provider value={{ theme, mode, setTheme, setMode, toggleMode, trackInteraction }}>
       {children}
     </ThemeLabContext.Provider>
   );

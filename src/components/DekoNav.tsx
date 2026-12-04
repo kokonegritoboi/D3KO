@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
+import { DEKO_THEMES, useThemeLab } from '@/components/ThemeLabProvider';
 import {
   ChevronLeft,
   ChevronRight,
@@ -12,13 +13,16 @@ import {
   Headphones,
   LogIn,
   LogOut,
+  Moon,
   Shield,
+  Sun,
   Spade,
   User,
 } from 'lucide-react';
 
 export function DekoNav() {
   const pathname = usePathname();
+  const { theme, mode, setTheme, toggleMode } = useThemeLab();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -113,6 +117,32 @@ export function DekoNav() {
             </span>
           </Link>
           <div className="flex items-center gap-1.5">
+            {DEKO_THEMES.filter((t) => t.available).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                data-compact="true"
+                onClick={() => setTheme(t.id)}
+                className={`border px-2 py-1 text-[10px] font-bold tracking-wider ${
+                  theme === t.id
+                    ? 'border-[#C9F72D] bg-[#C9F72D] text-black'
+                    : 'border-[#067432] text-[#EBF1FF]/80'
+                }`}
+                title={`Cambiar a ${t.label} (${t.subtitle})`}
+              >
+                {t.shortLabel}
+              </button>
+            ))}
+            <button
+              type="button"
+              data-compact="true"
+              onClick={toggleMode}
+              className="border border-[#067432] p-1.5 text-[#EBF1FF]/85"
+              aria-label={mode === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              title={mode === 'dark' ? 'Modo claro' : 'Modo oscuro'}
+            >
+              {mode === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
             {(isStaff || isSuperAdmin) && (
               <Link
                 href="/panel"
@@ -239,7 +269,36 @@ export function DekoNav() {
           </nav>
         </div>
 
-        <div className="border-t border-[#067432] p-2">
+        <div className="border-t border-[#067432] p-2 space-y-2">
+          {/* Selector de Tema + Modo Claro/Oscuro */}
+          <div className={`flex ${collapsed ? 'flex-col' : 'items-center'} gap-1.5`}>
+            {DEKO_THEMES.filter((t) => t.available).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                data-compact="true"
+                onClick={() => setTheme(t.id)}
+                className={`flex-1 border px-2 py-1.5 text-[10px] font-bold tracking-wider transition ${
+                  theme === t.id
+                    ? 'border-[#C9F72D] bg-[#C9F72D] text-black'
+                    : 'border-[#067432]/60 bg-[#030B06] text-[#EBF1FF]/80 hover:border-[#6ABD45]'
+                }`}
+                title={`${t.label} · ${t.subtitle}`}
+              >
+                {t.shortLabel}
+              </button>
+            ))}
+            <button
+              type="button"
+              data-compact="true"
+              onClick={toggleMode}
+              className="flex items-center justify-center border border-[#067432]/60 bg-[#030B06] p-1.5 text-[#EBF1FF]/85 hover:border-[#C9F72D]"
+              aria-label={mode === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+              title={mode === 'dark' ? 'Modo claro' : 'Modo oscuro'}
+            >
+              {mode === 'dark' ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+            </button>
+          </div>
           {!collapsed && userEmail && (
             <p className="mb-1.5 truncate px-1 text-[9px] tracking-wider text-[#6ABD45]/70">
               USR: {userEmail}
