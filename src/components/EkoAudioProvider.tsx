@@ -35,10 +35,10 @@ const RTC_CONFIG: RTCConfiguration = {
   ],
 };
 
-// Mini WAV silencioso real (1s) para anclar el reproductor nativo en pantalla de bloqueo iOS/Android
-function createSilentWavBlobUrl(): string {
+// WAV de 8 segundos con dither inaudible (-84 dB, no ceros puros) para que iOS/Android mantengan viva la sesión al bloquear pantalla
+function createKeepAliveWavBlobUrl(): string {
   const sampleRate = 8000;
-  const numSamples = sampleRate;
+  const numSamples = sampleRate * 8;
   const buffer = new ArrayBuffer(44 + numSamples * 2);
   const view = new DataView(buffer);
   const writeStr = (off: number, s: string) => {
@@ -57,6 +57,9 @@ function createSilentWavBlobUrl(): string {
   view.setUint16(34, 16, true);
   writeStr(36, 'data');
   view.setUint32(40, numSamples * 2, true);
+  for (let i = 0; i < numSamples; i++) {
+    view.setInt16(44 + i * 2, i % 2 === 0 ? 2 : -2, true);
+  }
   return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
 }
 
@@ -73,6 +76,8 @@ interface EkoContextValue {
   syncRttMs: number;
   btLatencyMs: number;
   manualNudgeMs: number;
+  transportKind: 'ESPERA' | 'WEBRTC' | 'PCM' | 'STREAM';
+  iceState: string;
   toggleAudio: () => Promise<void>;
   forzarReconexion: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -127,6 +132,8 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   const [syncRttMs, setSyncRttMs] = useState(0);
   const [btLatencyMs, setBtLatencyMs] = useState(0);
   const [manualNudgeMs, setManualNudgeMs] = useState(0);
+  const [transportKind, setTransportKind] = useState<'ESPERA' | 'WEBRTC' | 'PCM' | 'STREAM'>('ESPERA');
+  const [iceState, setIceState] = useState<string>('idle');
 
   const [listenerId] = useState(() => `ls-${Math.random().toString(36).slice(2, 9)}`);
   const audioRef = useRef<HTMLAudioElement | null>(null);
@@ -166,9 +173,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     recalibrateSync();
     return () => {
-      if (silentUrlRef.current) {
-        URL.revokeObjectURL(silentUrlRef.current);
-      }
+      if (silentUrlRef.current) URL.revokeObjectURL(silentUrlRef.current);
     };
   }, [recalibrateSync]);
 
@@ -176,12 +181,12 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     if (!keepAliveAudioRef.current) return;
     try {
       if (!silentUrlRef.current) {
-        silentUrlRef.current = createSilentWavBlobUrl();
+        silentUrlRef.current = createKeepAliveWavBlobUrl();
       }
       const el = keepAliveAudioRef.current;
       el.src = silentUrlRef.current;
       el.loop = true;
-      el.volume = 0.01;
+      el.volume = 0.05;
       el.muted = false;
       await el.play().catch(() => {});
     } catch {
@@ -337,6 +342,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     audio.load();
     try {
       await audio.play();
+      setTransportKind('STREAM');
       setAudioStatus('EN_VIVO');
     } catch (err: unknown) {
       setAudioStatus('ERROR');
@@ -373,6 +379,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     }
     rtcConnectedRef.current = false;
     setRtcActive(false);
+    setIceState('closed');
   }, []);
 
   const stopDjReceiver = useCallback(() => {
@@ -389,9 +396,9 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     nextPcmTimeRef.current = 0;
     lastSeqRef.current = 0;
     setDjLive(false);
+    setTransportKind('ESPERA');
   }, [supabase, listenerId, closeRtc]);
 
-  // Receptor híbrido: WebRTC nativo tipo llamada (pantalla bloqueada + estéreo sin glitches) + respaldo PCM16
   useEffect(() => {
     if (!enPista) {
       stopDjReceiver();
@@ -401,6 +408,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     const ch = supabase.channel('eko-dj-live', { config: { broadcast: { self: false } } });
 
     const requestRtc = () => {
+      setIceState('requesting');
       ch.send({
         type: 'broadcast',
         event: 'rtc-join',
@@ -418,6 +426,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
       pcRef.current = pc;
+      setIceState('negotiating');
 
       pc.ontrack = (ev) => {
         const stream = ev.streams[0] || new MediaStream([ev.track]);
@@ -431,10 +440,11 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
               rtcConnectedRef.current = true;
               setRtcActive(true);
               setDjLive(true);
+              setTransportKind('WEBRTC');
               setAudioStatus('EN_VIVO');
             })
             .catch(() => {
-              setAudioError('Toca el botón de audio para activar la llamada en vivo.');
+              setAudioError('Toca Play en el reproductor incrustado abajo para iniciar el audio.');
             });
         }
       };
@@ -449,13 +459,15 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         }
       };
 
-      pc.onconnectionstatechange = () => {
-        if (pc.connectionState === 'connected') {
+      pc.oniceconnectionstatechange = () => {
+        setIceState(pc.iceConnectionState);
+        if (pc.iceConnectionState === 'connected' || pc.iceConnectionState === 'completed') {
           rtcConnectedRef.current = true;
           setRtcActive(true);
           setDjLive(true);
+          setTransportKind('WEBRTC');
           setAudioStatus('EN_VIVO');
-        } else if (pc.connectionState === 'failed' || pc.connectionState === 'disconnected') {
+        } else if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
           rtcConnectedRef.current = false;
           setRtcActive(false);
         }
@@ -484,7 +496,6 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       }
     });
 
-    // Respaldo PCM16 solo si WebRTC todavía no conecta
     ch.on('broadcast', { event: 'pcm-chunk' }, ({ payload }) => {
       if (!enPistaRef.current || rtcConnectedRef.current || !payload?.b64) return;
       if (Date.now() < ignorePacketsUntilRef.current) return;
@@ -533,6 +544,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         nextPcmTimeRef.current += buf.duration;
 
         setDjLive(true);
+        setTransportKind('PCM');
         setAudioStatus('EN_VIVO');
       } catch {
         // ignore
@@ -544,6 +556,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       nextPcmTimeRef.current = 0;
       lastSeqRef.current = 0;
       setDjLive(false);
+      setTransportKind('ESPERA');
       setAudioStatus('CONECTANDO');
     });
 
@@ -567,6 +580,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       }
       setEnPista(false);
       setAudioStatus('INACTIVO');
+      setTransportKind('ESPERA');
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       audioRef.current?.pause();
       stopKeepAliveAnchor();
@@ -577,7 +591,6 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
-    // Desbloquea AudioContext y el ancla de reproductor nativo dentro del toque humano
     try {
       const AudioCtx =
         window.AudioContext ||
@@ -657,6 +670,8 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         syncRttMs,
         btLatencyMs,
         manualNudgeMs,
+        transportKind,
+        iceState,
         toggleAudio,
         forzarReconexion,
         refreshSession,
@@ -666,7 +681,6 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         recalibrateSync,
       }}
     >
-      {/* Stream URL tradicional */}
       <audio
         ref={audioRef}
         playsInline
@@ -680,36 +694,54 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         onError={scheduleReconnect}
         className="hidden"
       />
-      {/* Reproductor WebRTC nativo tipo llamada (se mantiene vivo con pantalla bloqueada) */}
-      <audio ref={rtcAudioRef} playsInline autoPlay className="hidden" />
-      {/* Ancla WAV silenciosa para mantener MediaSession activo en pantalla de bloqueo */}
-      <audio ref={keepAliveAudioRef} playsInline loop className="hidden" />
+      {/* Ancla WAV con dither inaudible para mantener viva la sesión de audio del OS al bloquear pantalla */}
+      <audio ref={keepAliveAudioRef} playsInline loop style={{ position: 'fixed', width: 1, height: 1, opacity: 0.001, pointerEvents: 'none' }} />
 
       {children}
 
-      {enPista && pathname !== '/eko' && (
-        <div className="fixed bottom-24 md:bottom-5 left-1/2 z-50 flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#C9F72D]/60 bg-black/95 px-4 py-2 text-xs text-[#EBF1FF] shadow-lg backdrop-blur">
-          <Headphones className="h-4 w-4 text-[#C9F72D]" />
-          <span className="font-bold text-[#C9F72D]">EKO {mm}:{ss}</span>
-          <span className="text-[10px] text-[#EBF1FF]/60">
-            {rtcActive ? 'EN VIVO (RTC)' : djLive ? 'DJ EN VIVO' : audioStatus}
-          </span>
-          <button
-            type="button"
-            onClick={toggleAudio}
-            className="rounded-full bg-white/10 p-1.5 hover:bg-white/20"
-            title="Pausar EKO"
-          >
-            {enPista ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-          </button>
-          <Link
-            href="/eko"
-            className="rounded-full bg-[#C9F72D] px-2.5 py-1 text-[10px] font-bold text-black"
-          >
-            Volver
-          </Link>
+      {/* Reproductor WebRTC nativo incrustado y visible (NO display:none) para que iOS/Android mantengan audio al bloquear pantalla */}
+      <div
+        className={
+          enPista
+            ? 'fixed bottom-24 md:bottom-5 left-1/2 z-50 flex -translate-x-1/2 flex-col items-center gap-2 rounded-2xl border border-[#C9F72D]/60 bg-black/95 px-4 py-2.5 text-xs text-[#EBF1FF] shadow-lg backdrop-blur w-[min(92vw,360px)]'
+            : 'fixed -top-40 left-0 opacity-0 pointer-events-none'
+        }
+      >
+        <div className="flex w-full items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Headphones className="h-4 w-4 text-[#C9F72D]" />
+            <span className="font-bold text-[#C9F72D]">EKO {mm}:{ss}</span>
+            <span className="text-[10px] text-[#EBF1FF]/70">
+              {rtcActive ? 'WEBRTC · LLAMADA' : djLive ? 'PCM RESPALDO' : audioStatus}
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={toggleAudio}
+              className="rounded-full bg-white/10 p-1.5 hover:bg-white/20"
+              title="Pausar EKO"
+            >
+              {enPista ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+            </button>
+            {pathname !== '/eko' && (
+              <Link
+                href="/eko"
+                className="rounded-full bg-[#C9F72D] px-2.5 py-1 text-[10px] font-bold text-black"
+              >
+                Volver
+              </Link>
+            )}
+          </div>
         </div>
-      )}
+        <audio
+          ref={rtcAudioRef}
+          controls
+          playsInline
+          autoPlay
+          className="h-8 w-full"
+        />
+      </div>
     </EkoContext.Provider>
   );
 }

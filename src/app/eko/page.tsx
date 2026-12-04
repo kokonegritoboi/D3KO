@@ -36,6 +36,8 @@ export default function EkoPage() {
     syncRttMs,
     btLatencyMs,
     manualNudgeMs,
+    transportKind,
+    iceState,
     toggleAudio,
     forzarReconexion,
     setTicketsLocal,
@@ -166,7 +168,7 @@ export default function EkoPage() {
               {streamUrl ? 'Stream DJ configurado' : 'Señal en vivo / tono de prueba'}
             </strong>{' '}
             · Reconexiones: <strong>{reconexiones}</strong> · NTP RTT:{' '}
-            <strong>{syncRttMs} ms</strong> · BT comp: <strong>{btLatencyMs} ms</strong>
+            <strong>{syncRttMs} ms</strong> · BT comp: <strong>{btLatencyMs} ms</strong> · Modo: <strong>{transportKind}</strong> ({iceState})
           </p>
           <div className="flex flex-wrap items-center gap-2 pt-1">
             <span className="text-[10px] text-[#EBF1FF]/55">
