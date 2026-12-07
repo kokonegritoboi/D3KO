@@ -35,11 +35,11 @@ export const DEKO_THEMES: ThemeMeta[] = [
   },
   {
     id: 'tema-3',
-    shortLabel: 'T3',
-    label: 'TEMA 3',
-    subtitle: 'PRÓXIMAMENTE',
+    shortLabel: 'Aura',
+    label: 'AURA OS',
+    subtitle: 'CHROMATIC GLASS',
     defaultMode: 'dark',
-    available: false,
+    available: true,
   },
 ];
 

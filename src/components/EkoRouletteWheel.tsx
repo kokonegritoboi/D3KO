@@ -88,6 +88,7 @@ export function EkoRouletteWheel({
 }) {
   const { theme, mode } = useThemeLab();
   const isWii = theme === 'tema-2';
+  const isAura = theme === 'tema-3';
   const isDark = mode === 'dark';
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -109,21 +110,21 @@ export function EkoRouletteWheel({
   useEffect(() => {
     if (spinning && !prevSpinRef.current) {
       const delays = [80, 170, 270, 390, 530, 700, 910, 1170, 1490, 1880, 2360, 2940, 3620, 4250];
-      const timers = delays.map((ms) => window.setTimeout(() => playRouletteSound('tick', isWii), ms));
+      const timers = delays.map((ms) => window.setTimeout(() => playRouletteSound('tick', isWii || isAura), ms));
       prevSpinRef.current = true;
       return () => timers.forEach((t) => window.clearTimeout(t));
     }
     if (!spinning && prevSpinRef.current) {
       prevSpinRef.current = false;
       if (winningIndex !== null) {
-        playRouletteSound('win', isWii);
+        playRouletteSound('win', isWii || isAura);
       }
     }
-  }, [spinning, winningIndex, isWii]);
+  }, [spinning, winningIndex, isWii, isAura]);
 
   // Render pixel-art 96x96 únicamente para Tema 1 (Terminal)
   useEffect(() => {
-    if (isWii) return;
+    if (isWii || isAura) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -241,7 +242,7 @@ export function EkoRouletteWheel({
     }
 
     ctx.putImageData(imgData, 0, 0);
-  }, [isWii, slices, spinning, winningIndex]);
+  }, [isWii, isAura, slices, spinning, winningIndex]);
 
   const count = slices.length;
   const sliceAngle = 360 / count;
@@ -252,6 +253,145 @@ export function EkoRouletteWheel({
   /* ========================================================================
      RULETA ESTILO CONSOLA WII (DISCO PERLADO + BRILLO CYAN + ICONOS DERECHOS)
      ======================================================================== */
+  if (isAura) {
+    const auraPalette = [
+      ['#10B981', '#064E3B'],
+      ['#06B6D4', '#164E63'],
+      ['#8B5CF6', '#3B0764'],
+      ['#F43F5E', '#4C0519'],
+      ['#F59E0B', '#451A03'],
+      ['#84CC16', '#1A2E05'],
+    ];
+    const isLight = mode === 'light';
+    const count = Math.max(slices.length, 1);
+    const sliceDeg = 360 / count;
+
+    return (
+      <div className="relative mx-auto flex w-full max-w-[320px] flex-col items-center select-none py-2">
+        {/* Puntero luminoso superior */}
+        <div
+          className="relative z-20 -mb-3 flex h-7 w-7 items-center justify-center rounded-full"
+          style={{
+            background: 'linear-gradient(135deg, #34D399 0%, #22D3EE 100%)',
+            boxShadow: '0 0 18px rgba(34, 211, 238, 0.75), inset 0 1px 1px rgba(255,255,255,0.8)',
+          }}
+        >
+          <div className="h-0 w-0 border-l-[6px] border-r-[6px] border-t-[9px] border-l-transparent border-r-transparent border-t-black translate-y-[2px]" />
+        </div>
+
+        {/* Chasis Chromatic Orb */}
+        <div
+          className="relative flex aspect-square w-[284px] items-center justify-center rounded-full p-2.5"
+          style={{
+            background: isLight
+              ? 'linear-gradient(145deg, #FFFFFF 0%, #E2E8F0 100%)'
+              : 'linear-gradient(145deg, #161B26 0%, #06080D 100%)',
+            border: isLight ? '1px solid rgba(15,23,42,0.12)' : '1px solid rgba(255,255,255,0.16)',
+            boxShadow: isLight
+              ? '0 22px 46px rgba(15, 23, 42, 0.14), inset 0 1px 0 #FFFFFF'
+              : '0 24px 54px rgba(0, 0, 0, 0.75), 0 0 38px rgba(16, 185, 129, 0.16), inset 0 1px 0 rgba(255,255,255,0.18)',
+          }}
+        >
+          {/* Disco giratorio SVG */}
+          <div
+            className="relative h-full w-full rounded-full overflow-hidden"
+            style={{
+              transform: `rotate(${rotation}deg)`,
+              transition: spinning
+                ? 'transform 4.6s cubic-bezier(0.14, 0.88, 0.22, 1)'
+                : 'transform 300ms ease-out',
+            }}
+          >
+            <svg viewBox="0 0 200 200" className="h-full w-full">
+              <defs>
+                {slices.map((s, idx) => {
+                  const [c1, c2] = auraPalette[idx % auraPalette.length];
+                  return (
+                    <radialGradient key={s.id} id={`aura-grad-${idx}`} cx="50%" cy="50%" r="55%">
+                      <stop offset="18%" stopColor={c2} stopOpacity="0.96" />
+                      <stop offset="100%" stopColor={c1} stopOpacity="0.88" />
+                    </radialGradient>
+                  );
+                })}
+                <radialGradient id="aura-dome" cx="35%" cy="25%" r="70%">
+                  <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.22" />
+                  <stop offset="55%" stopColor="#FFFFFF" stopOpacity="0.03" />
+                  <stop offset="100%" stopColor="#000000" stopOpacity="0.28" />
+                </radialGradient>
+              </defs>
+
+              {slices.map((s, idx) => {
+                const start = idx * sliceDeg - 90;
+                const end = start + sliceDeg;
+                const d = describeWedge(100, 100, 98, start, end);
+                const isWinner = !spinning && winningIndex === idx;
+                return (
+                  <path
+                    key={s.id}
+                    d={d}
+                    fill={`url(#aura-grad-${idx})`}
+                    stroke={isWinner ? '#FFFFFF' : 'rgba(255,255,255,0.18)'}
+                    strokeWidth={isWinner ? 2.2 : 0.8}
+                  />
+                );
+              })}
+
+              {/* Anillos de telemetría */}
+              <circle cx="100" cy="100" r="95" fill="none" stroke="rgba(255,255,255,0.22)" strokeWidth="0.8" strokeDasharray="2 5" />
+              <circle cx="100" cy="100" r="32" fill="none" stroke="rgba(255,255,255,0.2)" strokeWidth="0.7" />
+              <circle cx="100" cy="100" r="98" fill="url(#aura-dome)" pointerEvents="none" />
+            </svg>
+
+            {/* Íconos en cápsulas vítreas siempre derechos */}
+            {slices.map((s, idx) => {
+              const midDeg = idx * sliceDeg + sliceDeg / 2 - 90;
+              const rad = (midDeg * Math.PI) / 180;
+              const x = 50 + Math.cos(rad) * 32;
+              const y = 50 + Math.sin(rad) * 32;
+              const meta = getBenefitMeta(s.tipo);
+              const isWinner = !spinning && winningIndex === idx;
+              return (
+                <div
+                  key={s.id}
+                  className="absolute flex h-10 w-10 items-center justify-center rounded-full text-lg"
+                  style={{
+                    left: `${x}%`,
+                    top: `${y}%`,
+                    transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
+                    transition: spinning
+                      ? 'transform 4.6s cubic-bezier(0.14, 0.88, 0.22, 1)'
+                      : 'transform 300ms ease-out',
+                    background: isWinner ? 'rgba(255,255,255,0.95)' : 'rgba(6, 8, 13, 0.65)',
+                    border: isWinner ? '2px solid #34D399' : '1px solid rgba(255,255,255,0.28)',
+                    boxShadow: isWinner
+                      ? '0 0 18px rgba(52, 211, 153, 0.85)'
+                      : 'inset 0 1px 0 rgba(255,255,255,0.25)',
+                    backdropFilter: 'blur(6px)',
+                  }}
+                  title={s.titulo}
+                >
+                  <span>{meta.icon}</span>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Núcleo central minimalista Aura */}
+          <div
+            className="pointer-events-none absolute flex h-11 w-11 items-center justify-center rounded-full"
+            style={{
+              background: isLight ? '#FFFFFF' : '#0B0D12',
+              border: '1px solid rgba(255,255,255,0.25)',
+              boxShadow: '0 6px 18px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.35)',
+            }}
+          >
+            <img src="/logo.svg" alt="D3KO" className="h-6 w-6 rounded-md" />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (isWii) {
     const cx = 160;
     const cy = 160;

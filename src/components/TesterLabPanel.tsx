@@ -204,6 +204,7 @@ export function TesterLabPanel() {
   };
 
   const isWii = theme === 'tema-2';
+  const isAura = theme === 'tema-3';
   const isLight = mode === 'light';
 
   return (
@@ -215,7 +216,7 @@ export function TesterLabPanel() {
         onClick={() => setOpen((v) => !v)}
         className="fixed bottom-20 right-3 z-50 md:bottom-5 md:right-5 inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-extrabold tracking-wider shadow-lg"
         style={{
-          borderRadius: isWii ? 9999 : 0,
+          borderRadius: (isWii || isAura) ? 9999 : 0,
           backgroundColor: isWii ? '#0095E0' : isLight ? '#10182B' : '#C9F72D',
           color: isWii ? '#FFFFFF' : isLight ? '#F8F9F5' : '#000000',
           border: `2px solid ${isWii ? '#FFFFFF' : isLight ? '#06632B' : '#067432'}`,
@@ -235,7 +236,7 @@ export function TesterLabPanel() {
             className="w-full max-w-md max-h-[85dvh] overflow-y-auto p-5 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
             style={{
-              borderRadius: isWii ? 24 : 0,
+              borderRadius: (isWii || isAura) ? 24 : 0,
               backgroundColor: isLight ? '#F8F9F5' : isWii ? '#131F32' : '#040D07',
               color: isLight ? '#10182B' : '#EDF4FC',
               border: `2px solid ${isWii ? '#34B6F4' : isLight ? '#10182B' : '#C9F72D'}`,
@@ -253,7 +254,7 @@ export function TesterLabPanel() {
                 data-compact="true"
                 onClick={() => setOpen(false)}
                 className="flex h-9 w-9 items-center justify-center border border-current/25"
-                style={{ borderRadius: isWii ? 9999 : 0 }}
+                style={{ borderRadius: (isWii || isAura) ? 9999 : 0 }}
               >
                 <X className="h-4 w-4" />
               </button>
@@ -293,7 +294,7 @@ export function TesterLabPanel() {
                 onClick={() => fileInputRef.current?.click()}
                 className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 border px-3 text-xs font-extrabold"
                 style={{
-                  borderRadius: isWii ? 9999 : 0,
+                  borderRadius: (isWii || isAura) ? 9999 : 0,
                   backgroundColor: isWii ? '#0095E0' : '#C9F72D',
                   color: isWii ? '#FFFFFF' : '#000000',
                   borderColor: 'currentColor',
@@ -323,7 +324,7 @@ export function TesterLabPanel() {
                             showMsg('Audio re-sincronizado al reloj NTP.');
                           }}
                           className="inline-flex min-h-[36px] items-center justify-center gap-1 border border-current/40 px-2 text-[11px] font-bold"
-                          style={{ borderRadius: isWii ? 9999 : 0 }}
+                          style={{ borderRadius: (isWii || isAura) ? 9999 : 0 }}
                         >
                           <RefreshCw className="h-3.5 w-3.5" />
                           Re-sync
@@ -334,7 +335,7 @@ export function TesterLabPanel() {
                           disabled={uploadingAudio}
                           onClick={handleStopLoop}
                           className="inline-flex min-h-[36px] items-center justify-center gap-1 border border-red-400/70 px-2 text-[11px] font-bold text-red-400"
-                          style={{ borderRadius: isWii ? 9999 : 0 }}
+                          style={{ borderRadius: (isWii || isAura) ? 9999 : 0 }}
                         >
                           <Square className="h-3 w-3" />
                           Detener loop
@@ -347,7 +348,7 @@ export function TesterLabPanel() {
                         disabled={uploadingAudio}
                         onClick={handleResumeLastLoop}
                         className="col-span-2 inline-flex min-h-[36px] items-center justify-center gap-1.5 border border-current/40 px-2 text-[11px] font-bold"
-                        style={{ borderRadius: isWii ? 9999 : 0 }}
+                        style={{ borderRadius: (isWii || isAura) ? 9999 : 0 }}
                       >
                         <Music2 className="h-3.5 w-3.5" />
                         Reactivar esta canción en loop
@@ -368,7 +369,7 @@ export function TesterLabPanel() {
               <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-65">
                 2. Diseño y Modo
               </p>
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-3 gap-2">
                 {DEKO_THEMES.filter((t) => t.available).map((t) => (
                   <button
                     key={t.id}
@@ -377,7 +378,7 @@ export function TesterLabPanel() {
                     onClick={() => setTheme(t.id)}
                     className="min-h-[42px] px-3 text-xs font-extrabold border"
                     style={{
-                      borderRadius: isWii ? 9999 : 0,
+                      borderRadius: (isWii || isAura) ? 9999 : 0,
                       backgroundColor:
                         theme === t.id ? (isWii ? '#0095E0' : '#C9F72D') : 'transparent',
                       color:
@@ -396,7 +397,7 @@ export function TesterLabPanel() {
                   onClick={() => setMode('light')}
                   className="inline-flex min-h-[40px] items-center justify-center gap-1.5 border px-3 text-xs font-bold"
                   style={{
-                    borderRadius: isWii ? 9999 : 0,
+                    borderRadius: (isWii || isAura) ? 9999 : 0,
                     opacity: mode === 'light' ? 1 : 0.6,
                     borderColor: 'currentColor',
                   }}
@@ -410,7 +411,7 @@ export function TesterLabPanel() {
                   onClick={() => setMode('dark')}
                   className="inline-flex min-h-[40px] items-center justify-center gap-1.5 border px-3 text-xs font-bold"
                   style={{
-                    borderRadius: isWii ? 9999 : 0,
+                    borderRadius: (isWii || isAura) ? 9999 : 0,
                     opacity: mode === 'dark' ? 1 : 0.6,
                     borderColor: 'currentColor',
                   }}
@@ -433,7 +434,7 @@ export function TesterLabPanel() {
                   disabled={busy}
                   onClick={giveTickets}
                   className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 border px-3 text-xs font-extrabold"
-                  style={{ borderRadius: isWii ? 9999 : 0, borderColor: 'currentColor' }}
+                  style={{ borderRadius: (isWii || isAura) ? 9999 : 0, borderColor: 'currentColor' }}
                 >
                   <Ticket className="h-4 w-4" />
                   +3 Tickets de ruleta al instante
@@ -444,7 +445,7 @@ export function TesterLabPanel() {
                   disabled={busy}
                   onClick={markLastOrderReady}
                   className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 border px-3 text-xs font-extrabold"
-                  style={{ borderRadius: isWii ? 9999 : 0, borderColor: 'currentColor' }}
+                  style={{ borderRadius: (isWii || isAura) ? 9999 : 0, borderColor: 'currentColor' }}
                 >
                   <CheckCircle2 className="h-4 w-4" />
                   Marcar mi último pedido como LISTA (Realtime)
@@ -463,7 +464,7 @@ export function TesterLabPanel() {
                   data-compact="true"
                   onClick={requestNotifPermission}
                   className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 border px-3 text-xs font-extrabold"
-                  style={{ borderRadius: isWii ? 9999 : 0, borderColor: 'currentColor' }}
+                  style={{ borderRadius: (isWii || isAura) ? 9999 : 0, borderColor: 'currentColor' }}
                 >
                   <Bell className="h-4 w-4" />
                   Activar avisos fuera de la app
@@ -474,7 +475,7 @@ export function TesterLabPanel() {
                     data-compact="true"
                     onClick={triggerInstantTest}
                     className="inline-flex min-h-[42px] items-center justify-center gap-1 border px-2 text-xs font-bold"
-                    style={{ borderRadius: isWii ? 9999 : 0, borderColor: 'currentColor' }}
+                    style={{ borderRadius: (isWii || isAura) ? 9999 : 0, borderColor: 'currentColor' }}
                   >
                     <Zap className="h-3.5 w-3.5" />
                     Probar ya
@@ -485,7 +486,7 @@ export function TesterLabPanel() {
                     disabled={countdown !== null}
                     onClick={triggerDelayedTest}
                     className="inline-flex min-h-[42px] items-center justify-center gap-1 border px-2 text-xs font-bold"
-                    style={{ borderRadius: isWii ? 9999 : 0, borderColor: 'currentColor' }}
+                    style={{ borderRadius: (isWii || isAura) ? 9999 : 0, borderColor: 'currentColor' }}
                   >
                     {countdown !== null ? `En ${countdown}s...` : 'Probar en 5s'}
                   </button>
@@ -516,7 +517,7 @@ export function TesterLabPanel() {
                     href={lnk.href}
                     onClick={() => setOpen(false)}
                     className="border border-current/30 px-2.5 py-1.5 text-[11px] font-bold"
-                    style={{ borderRadius: isWii ? 9999 : 0 }}
+                    style={{ borderRadius: (isWii || isAura) ? 9999 : 0 }}
                   >
                     {lnk.label}
                   </Link>

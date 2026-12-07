@@ -99,21 +99,222 @@ export function DekoNav() {
   }
 
   const isWii = theme === 'tema-2';
+  const isAura = theme === 'tema-3';
   const leftAction = hayEventoActivo
     ? { href: '/eko', label: isWii ? 'EKO' : 'EKO', icon: Headphones }
-    : { href: '/karta', label: isWii ? 'Karta' : 'KARTA', icon: Spade };
+    : { href: '/karta', label: (isWii || isAura) ? 'Karta' : 'KARTA', icon: Spade };
 
   const desktopItems = [
-    { href: '/', label: isWii ? 'Pedir' : 'PEDIR', code: '01', icon: GlassWater, show: true },
-    { href: '/eko', label: isWii ? 'EKO Audio' : 'EKO_AUDIO', code: '02', icon: Headphones, show: hayEventoActivo },
-    { href: '/karta', label: isWii ? 'Karta' : 'KARTA', code: '03', icon: Spade, show: true },
-    { href: '/boleto', label: isWii ? 'Perfil QR' : 'PERFIL_QR', code: '04', icon: User, show: true },
-    { href: '/panel', label: isWii ? 'Operación' : 'OPERACION', code: '05', icon: Shield, show: isStaff || isSuperAdmin },
-    { href: '/admin', label: isWii ? 'Admin' : 'SYS_ADMIN', code: '06', icon: Crown, show: isSuperAdmin },
+    { href: '/', label: (isWii || isAura) ? 'Pedir' : 'PEDIR', code: '01', icon: GlassWater, show: true },
+    { href: '/eko', label: (isWii || isAura) ? 'EKO Audio' : 'EKO_AUDIO', code: '02', icon: Headphones, show: hayEventoActivo },
+    { href: '/karta', label: (isWii || isAura) ? 'Karta' : 'KARTA', code: '03', icon: Spade, show: true },
+    { href: '/boleto', label: (isWii || isAura) ? 'Perfil QR' : 'PERFIL_QR', code: '04', icon: User, show: true },
+    { href: '/panel', label: (isWii || isAura) ? 'Operación' : 'OPERACION', code: '05', icon: Shield, show: isStaff || isSuperAdmin },
+    { href: '/admin', label: (isWii || isAura) ? 'Admin' : 'SYS_ADMIN', code: '06', icon: Crown, show: isSuperAdmin },
   ].filter((i) => i.show);
 
   const isPedirActive = pathname === '/' || pathname === '/pedir';
   const LeftIcon = leftAction.icon;
+
+  if (isAura) {
+    return (
+      <>
+        {/* Top bar móvil estilo Aura OS Fluid Island */}
+        <header className="sticky top-2 z-40 mx-2.5 mt-2 rounded-2xl aura-island md:hidden">
+          <div className="flex items-center justify-between gap-2 px-3 py-2">
+            <Link href="/" className="flex items-center gap-2 shrink-0">
+              <img src="/logo.svg" alt="D3KO" className="h-7 w-7 rounded-lg shrink-0" />
+              <div className="leading-none">
+                <span className="text-sm font-extrabold tracking-tight">D3KO</span>
+                <span className="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-emerald-400 align-middle" />
+              </div>
+            </Link>
+
+            <div className="flex items-center gap-1">
+              {DEKO_THEMES.filter((t) => t.available).map((t) => (
+                <button
+                  key={t.id}
+                  type="button"
+                  data-compact="true"
+                  onClick={() => setTheme(t.id)}
+                  className={`aura-pill px-2 py-1 text-[10px] font-bold ${
+                    theme === t.id ? 'aura-pill-active' : ''
+                  }`}
+                >
+                  {t.shortLabel}
+                </button>
+              ))}
+              <button
+                type="button"
+                data-compact="true"
+                onClick={toggleMode}
+                className="aura-pill flex h-7 w-7 items-center justify-center"
+                title={mode === 'dark' ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'}
+                aria-label="Cambiar modo claro u oscuro"
+              >
+                {mode === 'dark' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+              </button>
+              {userEmail ? (
+                <button
+                  type="button"
+                  data-compact="true"
+                  onClick={handleSignOut}
+                  className="aura-pill flex h-7 w-7 items-center justify-center"
+                  title="Cerrar sesión"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                </button>
+              ) : (
+                <Link href="/login" className="aura-pill aura-pill-active px-2.5 py-1 text-[10px] font-bold">
+                  Entrar
+                </Link>
+              )}
+            </div>
+          </div>
+        </header>
+
+        {/* Sidebar flotante escritorio estilo Aura OS */}
+        <aside
+          className={`fixed left-3 top-3 bottom-3 z-40 hidden md:flex md:flex-col md:justify-between rounded-[26px] aura-island transition-all duration-300 ${
+            collapsed ? 'w-[76px]' : 'w-[220px]'
+          }`}
+        >
+          <div className="p-3 space-y-4">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
+                <img src="/logo.svg" alt="D3KO" className="h-9 w-9 rounded-xl shrink-0" />
+                {!collapsed && (
+                  <div className="leading-tight">
+                    <p className="text-base font-extrabold tracking-tight">D3KO</p>
+                    <p className="text-[10px] font-semibold opacity-60">
+                      {hayEventoActivo ? 'Aura · En vivo' : 'Aura · Karta'}
+                    </p>
+                  </div>
+                )}
+              </Link>
+              <button
+                type="button"
+                data-compact="true"
+                onClick={toggleCollapsed}
+                className="aura-pill flex h-7 w-7 shrink-0 items-center justify-center"
+                aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
+              >
+                {collapsed ? <ChevronRight className="h-3.5 w-3.5" /> : <ChevronLeft className="h-3.5 w-3.5" />}
+              </button>
+            </div>
+
+            <nav className="space-y-1.5">
+              {sidebarItems.map((item) => {
+                const Icon = item.icon;
+                const active = isActive(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    title={item.label}
+                    className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 text-sm font-semibold transition-all ${
+                      collapsed ? 'justify-center px-0' : ''
+                    } ${
+                      active
+                        ? 'aura-pill-active font-extrabold'
+                        : 'opacity-80 hover:opacity-100 hover:bg-white/10'
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+
+          <div className="p-3 space-y-2.5 border-t border-current/10">
+            {!collapsed && (
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-widest opacity-60 px-1">
+                  <span>Diseño</span>
+                  <button
+                    type="button"
+                    data-compact="true"
+                    onClick={toggleMode}
+                    className="aura-pill inline-flex items-center gap-1 px-2 py-0.5 text-[10px]"
+                  >
+                    {mode === 'dark' ? <Moon className="h-3 w-3" /> : <Sun className="h-3 w-3" />}
+                    <span>{mode === 'dark' ? 'Oscuro' : 'Claro'}</span>
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1">
+                  {DEKO_THEMES.filter((t) => t.available).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      data-compact="true"
+                      onClick={() => setTheme(t.id)}
+                      className={`aura-pill py-1.5 text-[10px] font-bold ${
+                        theme === t.id ? 'aura-pill-active' : ''
+                      }`}
+                    >
+                      {t.shortLabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {userEmail ? (
+              <button
+                type="button"
+                data-compact="true"
+                onClick={handleSignOut}
+                className={`aura-pill flex w-full items-center justify-center gap-2 py-2 text-xs font-bold ${
+                  collapsed ? 'px-0' : 'px-3'
+                }`}
+              >
+                <LogOut className="h-4 w-4 shrink-0" />
+                {!collapsed && <span>Cerrar sesión</span>}
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                className={`aura-pill aura-pill-active flex w-full items-center justify-center gap-2 py-2 text-xs font-bold ${
+                  collapsed ? 'px-0' : 'px-3'
+                }`}
+              >
+                <LogIn className="h-4 w-4 shrink-0" />
+                {!collapsed && <span>Entrar</span>}
+              </Link>
+            )}
+          </div>
+        </aside>
+
+        {/* Dock inferior flotante móvil estilo Aura OS */}
+        <nav className="fixed bottom-3 left-3 right-3 z-40 rounded-full aura-island px-2 py-1.5 md:hidden">
+          <div className="grid grid-cols-3 gap-1.5">
+            {[
+              { href: leftTab.href, label: leftTab.label, icon: leftTab.icon },
+              { href: '/', label: 'Pedir', icon: GlassWater },
+              { href: '/boleto', label: 'Perfil', icon: User },
+            ].map((tab) => {
+              const Icon = tab.icon;
+              const active = isActive(tab.href);
+              return (
+                <Link
+                  key={tab.href}
+                  href={tab.href}
+                  className={`flex flex-col items-center justify-center gap-0.5 rounded-full py-1.5 text-[10px] font-bold transition-all ${
+                    active ? 'aura-pill-active' : 'opacity-75'
+                  }`}
+                >
+                  <Icon className="h-4 w-4" />
+                  <span>{tab.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
+      </>
+    );
+  }
 
   if (isWii) {
     return (

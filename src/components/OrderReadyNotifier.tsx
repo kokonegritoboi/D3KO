@@ -85,6 +85,7 @@ export function OrderReadyNotifier() {
   const notifiedIdsRef = useRef<Set<string>>(new Set());
 
   const isWii = theme === 'tema-2';
+  const isAura = theme === 'tema-3';
   const isLight = mode === 'light';
 
   // Registra el Service Worker para notificaciones reales fuera de la app (Android/Desktop/iOS PWA)
@@ -177,7 +178,27 @@ export function OrderReadyNotifier() {
   if (!alert) return null;
 
   // Estilos 100% acordes al tema y modo activo (Terminal Oscuro/Claro y Wii Claro/Oscuro)
-  const containerStyle: React.CSSProperties = isWii
+  const containerStyle: React.CSSProperties = isAura
+    ? isLight
+      ? {
+          borderRadius: 24,
+          background:
+            'radial-gradient(120% 90% at 0% 0%, rgba(16,185,129,0.18), transparent 60%), rgba(255,255,255,0.92)',
+          border: '1px solid rgba(15, 23, 42, 0.12)',
+          color: '#0E1117',
+          boxShadow: '0 18px 42px rgba(15, 23, 42, 0.14)',
+          backdropFilter: 'blur(20px)',
+        }
+      : {
+          borderRadius: 24,
+          background:
+            'radial-gradient(120% 90% at 0% 0%, rgba(16,185,129,0.28), transparent 60%), radial-gradient(90% 90% at 100% 100%, rgba(34,211,238,0.22), transparent 60%), rgba(11,13,18,0.92)',
+          border: '1px solid rgba(52, 211, 153, 0.45)',
+          color: '#F4F7FB',
+          boxShadow: '0 20px 48px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255,255,255,0.18)',
+          backdropFilter: 'blur(20px)',
+        }
+    : isWii
     ? isLight
       ? {
           borderRadius: 24,
@@ -211,9 +232,9 @@ export function OrderReadyNotifier() {
           boxShadow: '5px 5px 0px #067432',
         };
 
-  const badgeBg = isWii ? '#0095E0' : isLight ? '#10182B' : '#C9F72D';
-  const badgeColor = isWii ? '#FFFFFF' : isLight ? '#F8F9F5' : '#000000';
-  const accentColor = isWii ? (isLight ? '#0082C8' : '#38BDF8') : isLight ? '#06632B' : '#C9F72D';
+  const badgeBg = isAura ? '#10B981' : isWii ? '#0095E0' : isLight ? '#10182B' : '#C9F72D';
+  const badgeColor = isAura ? '#03070A' : isWii ? '#FFFFFF' : isLight ? '#F8F9F5' : '#000000';
+  const accentColor = isAura ? (isLight ? '#047857' : '#34D399') : isWii ? (isLight ? '#0082C8' : '#38BDF8') : isLight ? '#06632B' : '#C9F72D';
 
   return (
     <div
@@ -227,7 +248,7 @@ export function OrderReadyNotifier() {
             style={{
               backgroundColor: badgeBg,
               color: badgeColor,
-              borderRadius: isWii ? 9999 : 0,
+              borderRadius: (isWii || isAura) ? 9999 : 0,
             }}
           >
             <BellRing className="h-5 w-5 animate-bounce" />
@@ -237,7 +258,7 @@ export function OrderReadyNotifier() {
               className="text-[10px] font-extrabold tracking-[0.18em] uppercase"
               style={{ color: accentColor }}
             >
-              {isWii ? '¡Pedido listo para recoger!' : '[ ¡PEDIDO LISTO PARA RECOGER! ]'}
+              {(isWii || isAura) ? '¡Pedido listo para recoger!' : '[ ¡PEDIDO LISTO PARA RECOGER! ]'}
             </p>
             <p className="disp text-lg leading-tight font-extrabold">
               Orden {alert.codigo}
@@ -255,7 +276,7 @@ export function OrderReadyNotifier() {
                 style={{
                   backgroundColor: badgeBg,
                   color: badgeColor,
-                  borderRadius: isWii ? 9999 : 0,
+                  borderRadius: (isWii || isAura) ? 9999 : 0,
                 }}
               >
                 Ver mi código
