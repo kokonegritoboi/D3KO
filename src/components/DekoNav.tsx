@@ -204,9 +204,9 @@ export function DekoNav() {
             </div>
 
             <nav className="space-y-1.5">
-              {sidebarItems.map((item) => {
+              {desktopItems.map((item) => {
                 const Icon = item.icon;
-                const active = isActive(item.href);
+                const active = item.href === '/' ? isPedirActive : Boolean(pathname?.startsWith(item.href));
                 return (
                   <Link
                     key={item.href}
@@ -291,12 +291,12 @@ export function DekoNav() {
         <nav className="fixed bottom-3 left-3 right-3 z-40 rounded-full aura-island px-2 py-1.5 md:hidden">
           <div className="grid grid-cols-3 gap-1.5">
             {[
-              { href: leftTab.href, label: leftTab.label, icon: leftTab.icon },
+              { href: leftAction.href, label: leftAction.label, icon: leftAction.icon },
               { href: '/', label: 'Pedir', icon: GlassWater },
               { href: '/boleto', label: 'Perfil', icon: User },
             ].map((tab) => {
               const Icon = tab.icon;
-              const active = isActive(tab.href);
+              const active = tab.href === '/' ? isPedirActive : Boolean(pathname?.startsWith(tab.href));
               return (
                 <Link
                   key={tab.href}
