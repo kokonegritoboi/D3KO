@@ -53,7 +53,46 @@ export function TesterLabPanel() {
   } = useEkoAudio();
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [canUseTester, setCanUseTester] = useState(false);
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    async function checkRole() {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        if (alive) setCanUseTester(false);
+        return;
+      }
+      const [{ data: miembro }, { data: staffRows }] = await Promise.all([
+        supabase
+          .from('miembros')
+          .select('es_super_admin')
+          .eq('auth_user_id', user.id)
+          .maybeSingle(),
+        supabase
+          .from('staff')
+          .select('id')
+          .eq('auth_user_id', user.id)
+          .eq('activo', true)
+          .limit(1),
+      ]);
+      const allowed = Boolean(miembro?.es_super_admin) || Boolean(staffRows && staffRows.length > 0);
+      if (alive) setCanUseTester(allowed);
+    }
+    checkRole();
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange(() => {
+      checkRole();
+    });
+    return () => {
+      alive = false;
+      subscription.unsubscribe();
+    };
+  }, [supabase]);
   const [notifPerm, setNotifPerm] = useState<string>('default');
   const [busy, setBusy] = useState(false);
   const [uploadingAudio, setUploadingAudio] = useState(false);
@@ -205,7 +244,7 @@ export function TesterLabPanel() {
     showMsg(`Orden ${code} marcada como LISTA en Realtime.`);
   };
 
-  if (pathname === '/login' || pathname === '/terminos' || pathname?.startsWith('/auth')) {
+  if (!canUseTester || pathname === '/login' || pathname === '/terminos' || pathname?.startsWith('/auth')) {
     return null;
   }
 
