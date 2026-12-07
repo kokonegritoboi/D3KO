@@ -195,7 +195,7 @@ export function DekoNav() {
               <button
                 type="button"
                 data-compact="true"
-                onClick={toggleCollapsed}
+                onClick={() => setCollapsed((v) => !v)}
                 className="aura-pill flex h-7 w-7 shrink-0 items-center justify-center"
                 aria-label={collapsed ? 'Expandir menú' : 'Colapsar menú'}
               >
