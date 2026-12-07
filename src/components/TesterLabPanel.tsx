@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { useEkoAudio } from '@/components/EkoAudioProvider';
 import { DEKO_THEMES, useThemeLab } from '@/components/ThemeLabProvider';
@@ -41,6 +42,7 @@ function readAudioDuration(file: File): Promise<number | null> {
 
 export function TesterLabPanel() {
   const supabase = createClient();
+  const pathname = usePathname();
   const { theme, mode, setTheme, setMode } = useThemeLab();
   const {
     setTicketsLocal,
@@ -202,6 +204,10 @@ export function TesterLabPanel() {
     const code = (data as { codigo_retiro?: string })?.codigo_retiro || '';
     showMsg(`Orden ${code} marcada como LISTA en Realtime.`);
   };
+
+  if (pathname === '/login' || pathname === '/terminos' || pathname?.startsWith('/auth')) {
+    return null;
+  }
 
   const isWii = theme === 'tema-2';
   const isAura = theme === 'tema-3';

@@ -98,6 +98,10 @@ export function DekoNav() {
     router.refresh();
   }
 
+  if (pathname === '/login' || pathname === '/terminos' || pathname?.startsWith('/auth')) {
+    return null;
+  }
+
   const isWii = theme === 'tema-2';
   const isAura = theme === 'tema-3';
   const leftAction = hayEventoActivo

@@ -1,6 +1,7 @@
 'use client';
 
 import { Suspense, useState } from 'react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
 import { PasswordStrengthMeter, evaluatePassword } from '@/components/PasswordStrengthMeter';
@@ -25,6 +26,7 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [nombre, setNombre] = useState('');
   const [instagram, setInstagram] = useState('');
   const [loading, setLoading] = useState(false);
@@ -324,12 +326,34 @@ function LoginForm() {
             </>
           )}
 
+          {mode === 'signup' && (
+            <label className="flex items-start gap-2.5 pt-1 text-[11px] leading-snug text-[#EBF1FF]/80 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={acceptedTerms}
+                onChange={(e) => setAcceptedTerms(e.target.checked)}
+                required
+                className="mt-0.5 h-4 w-4 shrink-0 accent-[#6ABD45]"
+              />
+              <span>
+                He leído y acepto los{' '}
+                <Link href="/terminos" className="font-bold text-[#6ABD45] underline">
+                  Términos y Condiciones y Aviso de Privacidad
+                </Link>{' '}
+                de D3KO.
+              </span>
+            </label>
+          )}
+
           {error && <p className="text-xs text-[#BD9945]">{error}</p>}
           {message && <p className="text-xs text-[#6ABD45]">{message}</p>}
 
           <button
             type="submit"
-            disabled={loading || (mode === 'signup' && (!pwCheck.isValid || password !== confirmPassword))}
+            disabled={
+              loading ||
+              (mode === 'signup' && (!pwCheck.isValid || password !== confirmPassword || !acceptedTerms))
+            }
             className="w-full rounded-xl bg-[#6ABD45] py-2.5 text-xs font-bold uppercase tracking-wider text-black transition hover:opacity-90 disabled:opacity-40"
           >
             {loading
@@ -382,6 +406,14 @@ function LoginForm() {
             </button>
           )}
         </footer>
+
+        <p className="text-center text-[10px] text-[#EBF1FF]/50">
+          Al continuar aceptas nuestros{' '}
+          <Link href="/terminos" className="underline hover:text-[#6ABD45]">
+            Términos y Condiciones y Aviso de Privacidad
+          </Link>
+          .
+        </p>
       </section>
     </main>
   );

@@ -3,6 +3,20 @@ import { NextResponse, type NextRequest } from 'next/server';
 
 const SUPER_ADMIN_ROUTES = ['/admin'];
 const STAFF_ROUTES = ['/panel'];
+const PUBLIC_PREFIXES = [
+  '/login',
+  '/auth',
+  '/invitacion',
+  '/staff/registro',
+  '/terminos',
+  '/api/time',
+];
+const PUBLIC_EXACT = ['/manifest.json', '/sw.js', '/robots.txt'];
+
+function isPublicPath(pathname: string): boolean {
+  if (PUBLIC_EXACT.includes(pathname)) return true;
+  return PUBLIC_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({ request });
@@ -36,15 +50,29 @@ export async function updateSession(request: NextRequest) {
   } = await supabase.auth.getUser();
 
   const pathname = request.nextUrl.pathname;
-  const needsAdmin = SUPER_ADMIN_ROUTES.some((r) => pathname.startsWith(r));
-  const needsStaff = STAFF_ROUTES.some((r) => pathname.startsWith(r));
+  const search = request.nextUrl.search || '';
 
-  if ((needsAdmin || needsStaff) && !user) {
+  // Inicio de sesión obligatorio para entrar a la app (excepto rutas públicas de acceso/términos/invitación)
+  if (!user && !isPublicPath(pathname)) {
     const loginUrl = request.nextUrl.clone();
     loginUrl.pathname = '/login';
-    loginUrl.searchParams.set('next', pathname);
+    loginUrl.search = '';
+    const target = `${pathname}${search}`;
+    if (target && target !== '/') {
+      loginUrl.searchParams.set('next', target);
+    }
     return NextResponse.redirect(loginUrl);
   }
+
+  // Si ya inició sesión y entra a /login, redirigir al destino o inicio
+  if (user && pathname === '/login') {
+    const nextParam = request.nextUrl.searchParams.get('next');
+    const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '/';
+    return NextResponse.redirect(new URL(safeNext, request.url));
+  }
+
+  const needsAdmin = SUPER_ADMIN_ROUTES.some((r) => pathname.startsWith(r));
+  const needsStaff = STAFF_ROUTES.some((r) => pathname.startsWith(r));
 
   if (user && (needsAdmin || needsStaff)) {
     const [{ data: miembro }, { data: staffRows }] = await Promise.all([
