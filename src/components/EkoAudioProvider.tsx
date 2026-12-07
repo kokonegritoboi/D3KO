@@ -27,6 +27,14 @@ export type AudioStatus =
   | 'MODO_PRUEBA'
   | 'ERROR';
 
+export interface EkoLoopState {
+  active: boolean;
+  track_url: string | null;
+  track_name: string | null;
+  started_at_ms: number;
+  duration_sec: number | null;
+}
+
 const RTC_CONFIG: RTCConfiguration = {
   iceServers: [
     { urls: 'stun:stun.l.google.com:19302' },
@@ -63,6 +71,15 @@ function createKeepAliveWavBlobUrl(): string {
   return URL.createObjectURL(new Blob([buffer], { type: 'audio/wav' }));
 }
 
+function circularDrift(targetSec: number, currentSec: number, durationSec: number): number {
+  let diff = targetSec - currentSec;
+  if (durationSec > 0) {
+    if (diff > durationSec / 2) diff -= durationSec;
+    if (diff < -durationSec / 2) diff += durationSec;
+  }
+  return diff;
+}
+
 interface EkoContextValue {
   eventoId: string | null;
   streamUrl: string | null;
@@ -76,8 +93,9 @@ interface EkoContextValue {
   syncRttMs: number;
   btLatencyMs: number;
   manualNudgeMs: number;
-  transportKind: 'ESPERA' | 'WEBRTC' | 'PCM' | 'STREAM';
+  transportKind: 'ESPERA' | 'WEBRTC' | 'PCM' | 'STREAM' | 'LOOP';
   iceState: string;
+  loopState: EkoLoopState | null;
   toggleAudio: () => Promise<void>;
   forzarReconexion: () => Promise<void>;
   refreshSession: () => Promise<void>;
@@ -85,6 +103,9 @@ interface EkoContextValue {
   adjustSyncNudge: (deltaMs: number) => void;
   resetSyncNudge: () => void;
   recalibrateSync: () => Promise<void>;
+  startSyncedLoop: (trackUrl: string, trackName: string, durationSec: number | null) => Promise<void>;
+  stopSyncedLoop: () => Promise<void>;
+  resyncLoopNow: () => void;
 }
 
 const EkoContext = createContext<EkoContextValue | null>(null);
@@ -132,12 +153,14 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   const [syncRttMs, setSyncRttMs] = useState(0);
   const [btLatencyMs, setBtLatencyMs] = useState(0);
   const [manualNudgeMs, setManualNudgeMs] = useState(0);
-  const [transportKind, setTransportKind] = useState<'ESPERA' | 'WEBRTC' | 'PCM' | 'STREAM'>('ESPERA');
+  const [transportKind, setTransportKind] = useState<'ESPERA' | 'WEBRTC' | 'PCM' | 'STREAM' | 'LOOP'>('ESPERA');
   const [iceState, setIceState] = useState<string>('idle');
+  const [loopState, setLoopState] = useState<EkoLoopState | null>(null);
 
   const [listenerId] = useState(() => `ls-${Math.random().toString(36).slice(2, 9)}`);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const rtcAudioRef = useRef<HTMLAudioElement | null>(null);
+  const loopAudioRef = useRef<HTMLAudioElement | null>(null);
   const keepAliveAudioRef = useRef<HTMLAudioElement | null>(null);
   const silentUrlRef = useRef<string | null>(null);
 
@@ -155,7 +178,10 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   const reconnectTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const enPistaRef = useRef(false);
   enPistaRef.current = enPista;
+  const loopStateRef = useRef<EkoLoopState | null>(null);
+  loopStateRef.current = loopState;
   const djChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+  const loopChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
   const [djLive, setDjLive] = useState(false);
 
   const syncRefs = useRef({ clockOffsetMs, btLatencyMs, manualNudgeMs });
@@ -165,17 +191,235 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     const cal = await calibrateEkoClock(5);
     setClockOffsetMs(cal.offsetMs);
     setSyncRttMs(cal.rttMs);
+    syncRefs.current.clockOffsetMs = cal.offsetMs;
     if (syncAudioCtxRef.current) {
       setBtLatencyMs(Math.round(getAudioOutputLatencySec(syncAudioCtxRef.current) * 1000));
     }
   }, []);
 
+  const alignLoopAudio = useCallback((hardSeek = false) => {
+    const audio = loopAudioRef.current;
+    const lp = loopStateRef.current;
+    if (!audio || !lp || !lp.active || !lp.track_url) return;
+    const dur =
+      Number.isFinite(audio.duration) && audio.duration > 0
+        ? audio.duration
+        : lp.duration_sec && lp.duration_sec > 0
+          ? lp.duration_sec
+          : 0;
+    if (dur <= 0) return;
+
+    const nowServerMs = getServerNow(syncRefs.current.clockOffsetMs);
+    const btSec = syncRefs.current.btLatencyMs / 1000;
+    const nudgeSec = syncRefs.current.manualNudgeMs / 1000;
+    const elapsedSec = (nowServerMs - lp.started_at_ms) / 1000 + btSec + nudgeSec;
+    const targetSec = ((elapsedSec % dur) + dur) % dur;
+    const driftSec = circularDrift(targetSec, audio.currentTime, dur);
+
+    if (hardSeek || Math.abs(driftSec) > 0.35) {
+      try {
+        audio.currentTime = targetSec;
+      } catch {
+        // ignore seek before metadata
+      }
+      audio.playbackRate = 1.0;
+    } else if (Math.abs(driftSec) > 0.05) {
+      audio.playbackRate = computeSyncPlaybackRate(driftSec);
+    } else {
+      audio.playbackRate = 1.0;
+    }
+  }, []);
+
+  const playLoopSynced = useCallback(
+    async (lp: EkoLoopState) => {
+      const audio = loopAudioRef.current;
+      if (!audio || !lp.active || !lp.track_url) return;
+      setAudioError(null);
+      if (audio.src !== lp.track_url) {
+        audio.src = lp.track_url;
+        audio.load();
+      }
+      audio.loop = true;
+      audio.volume = 1;
+      audio.muted = false;
+      alignLoopAudio(true);
+      try {
+        await audio.play();
+        alignLoopAudio(true);
+        setTransportKind('LOOP');
+        setAudioStatus('EN_VIVO');
+        setIceState('ntp-loop');
+      } catch (err: unknown) {
+        setAudioStatus('ERROR');
+        setAudioError(
+          err instanceof Error
+            ? err.message
+            : 'Toca el botón Conectar para activar el audio en loop.'
+        );
+      }
+    },
+    [alignLoopAudio]
+  );
+
+  const stopLoopAudioLocal = useCallback(() => {
+    const audio = loopAudioRef.current;
+    if (!audio) return;
+    audio.pause();
+    audio.playbackRate = 1.0;
+  }, []);
+
+  const fetchLoopState = useCallback(async () => {
+    const { data } = await supabase
+      .from('eko_loop_state')
+      .select('active, track_url, track_name, started_at_ms, duration_sec')
+      .eq('id', 1)
+      .maybeSingle();
+    if (data) {
+      const next: EkoLoopState = {
+        active: Boolean(data.active),
+        track_url: data.track_url || null,
+        track_name: data.track_name || null,
+        started_at_ms: Number(data.started_at_ms || 0),
+        duration_sec: data.duration_sec ? Number(data.duration_sec) : null,
+      };
+      setLoopState(next);
+      loopStateRef.current = next;
+      return next;
+    }
+    return null;
+  }, [supabase]);
+
   useEffect(() => {
     recalibrateSync();
+    fetchLoopState();
     return () => {
       if (silentUrlRef.current) URL.revokeObjectURL(silentUrlRef.current);
     };
-  }, [recalibrateSync]);
+  }, [recalibrateSync, fetchLoopState]);
+
+  // Canal permanente de estado de loop sincronizado (funciona incluso antes de entrar a pista)
+  useEffect(() => {
+    const ch = supabase.channel('eko-loop-sync', { config: { broadcast: { self: true } } });
+    ch.on('broadcast', { event: 'loop-state' }, ({ payload }) => {
+      if (!payload) return;
+      const next: EkoLoopState = {
+        active: Boolean(payload.active),
+        track_url: payload.track_url || null,
+        track_name: payload.track_name || null,
+        started_at_ms: Number(payload.started_at_ms || 0),
+        duration_sec: payload.duration_sec ? Number(payload.duration_sec) : null,
+      };
+      setLoopState(next);
+      loopStateRef.current = next;
+      if (enPistaRef.current) {
+        if (next.active && next.track_url) {
+          audioRef.current?.pause();
+          rtcAudioRef.current?.pause();
+          playLoopSynced(next);
+        } else {
+          stopLoopAudioLocal();
+          setTransportKind('ESPERA');
+          setAudioStatus('CONECTANDO');
+        }
+      }
+    });
+    ch.subscribe();
+    loopChannelRef.current = ch;
+
+    const poll = setInterval(() => {
+      fetchLoopState();
+    }, 10000);
+
+    return () => {
+      clearInterval(poll);
+      supabase.removeChannel(ch);
+      loopChannelRef.current = null;
+    };
+  }, [supabase, fetchLoopState, playLoopSynced, stopLoopAudioLocal]);
+
+  // Mantener loop sincronizado por NTP mientras está en pista
+  useEffect(() => {
+    if (!enPista || !loopState?.active || !loopState.track_url) return;
+    playLoopSynced(loopState);
+    const driftTimer = setInterval(() => {
+      alignLoopAudio(false);
+    }, 2500);
+    return () => {
+      clearInterval(driftTimer);
+    };
+  }, [enPista, loopState, playLoopSynced, alignLoopAudio]);
+
+  const startSyncedLoop = useCallback(
+    async (trackUrl: string, trackName: string, durationSec: number | null) => {
+      const cal = await calibrateEkoClock(3);
+      setClockOffsetMs(cal.offsetMs);
+      setSyncRttMs(cal.rttMs);
+      syncRefs.current.clockOffsetMs = cal.offsetMs;
+
+      const startedAtMs = getServerNow(cal.offsetMs);
+      const next: EkoLoopState = {
+        active: true,
+        track_url: trackUrl,
+        track_name: trackName,
+        started_at_ms: startedAtMs,
+        duration_sec: durationSec,
+      };
+
+      const { error } = await supabase.from('eko_loop_state').upsert({
+        id: 1,
+        active: true,
+        track_url: trackUrl,
+        track_name: trackName,
+        started_at_ms: startedAtMs,
+        duration_sec: durationSec,
+        updated_at: new Date().toISOString(),
+      });
+      if (error) throw new Error(error.message);
+
+      setLoopState(next);
+      loopStateRef.current = next;
+      await loopChannelRef.current?.send({
+        type: 'broadcast',
+        event: 'loop-state',
+        payload: next,
+      });
+    },
+    [supabase]
+  );
+
+  const stopSyncedLoop = useCallback(async () => {
+    const prev = loopStateRef.current;
+    const next: EkoLoopState = {
+      active: false,
+      track_url: prev?.track_url || null,
+      track_name: prev?.track_name || null,
+      started_at_ms: 0,
+      duration_sec: prev?.duration_sec || null,
+    };
+    const { error } = await supabase.from('eko_loop_state').upsert({
+      id: 1,
+      active: false,
+      track_url: next.track_url,
+      track_name: next.track_name,
+      started_at_ms: 0,
+      duration_sec: next.duration_sec,
+      updated_at: new Date().toISOString(),
+    });
+    if (error) throw new Error(error.message);
+
+    setLoopState(next);
+    loopStateRef.current = next;
+    stopLoopAudioLocal();
+    await loopChannelRef.current?.send({
+      type: 'broadcast',
+      event: 'loop-state',
+      payload: next,
+    });
+  }, [supabase, stopLoopAudioLocal]);
+
+  const resyncLoopNow = useCallback(() => {
+    alignLoopAudio(true);
+  }, [alignLoopAudio]);
 
   const startKeepAliveAnchor = useCallback(async () => {
     if (!keepAliveAudioRef.current) return;
@@ -199,6 +443,10 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const alignLiveEdge = useCallback(() => {
+    if (loopStateRef.current?.active) {
+      alignLoopAudio(true);
+      return;
+    }
     const audio = audioRef.current;
     if (!audio || audio.paused || audio.buffered.length === 0) return;
     const liveEnd = audio.buffered.end(audio.buffered.length - 1);
@@ -213,7 +461,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     } else {
       audio.playbackRate = computeSyncPlaybackRate(driftSec);
     }
-  }, []);
+  }, [alignLoopAudio]);
 
   const adjustSyncNudge = useCallback(
     (deltaMs: number) => {
@@ -311,6 +559,10 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         ignorePacketsUntilRef.current = Date.now() + 350;
         nextPcmTimeRef.current = 0;
         lastSeqRef.current = 0;
+        if (loopStateRef.current?.active && loopStateRef.current.track_url) {
+          playLoopSynced(loopStateRef.current);
+          return;
+        }
         if (rtcAudioRef.current && rtcAudioRef.current.srcObject && rtcAudioRef.current.paused) {
           rtcAudioRef.current.play().catch(() => {});
         }
@@ -324,10 +576,14 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       clearInterval(sync);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, [enPista, flushProgress, alignLiveEdge]);
+  }, [enPista, flushProgress, alignLiveEdge, playLoopSynced]);
 
   const startStream = useCallback(async () => {
     setAudioError(null);
+    if (loopStateRef.current?.active && loopStateRef.current.track_url) {
+      await playLoopSynced(loopStateRef.current);
+      return;
+    }
     if (!streamUrl) {
       setAudioStatus('CONECTANDO');
       return;
@@ -350,15 +606,15 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         err instanceof Error ? err.message : 'El navegador bloqueó el audio. Toca de nuevo.'
       );
     }
-  }, [streamUrl]);
+  }, [streamUrl, playLoopSynced]);
 
   const scheduleReconnect = useCallback(() => {
-    if (!enPistaRef.current || !streamUrl) return;
+    if (!enPistaRef.current || !streamUrl || loopStateRef.current?.active) return;
     if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
     setAudioStatus('RECONECTANDO');
     setReconexiones((r) => r + 1);
     reconnectTimerRef.current = setTimeout(() => {
-      if (enPistaRef.current) {
+      if (enPistaRef.current && !loopStateRef.current?.active) {
         startStream();
       }
     }, 2500);
@@ -396,11 +652,13 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     nextPcmTimeRef.current = 0;
     lastSeqRef.current = 0;
     setDjLive(false);
-    setTransportKind('ESPERA');
+    if (!loopStateRef.current?.active) {
+      setTransportKind('ESPERA');
+    }
   }, [supabase, listenerId, closeRtc]);
 
   useEffect(() => {
-    if (!enPista) {
+    if (!enPista || loopState?.active) {
       stopDjReceiver();
       return;
     }
@@ -417,11 +675,11 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     };
 
     ch.on('broadcast', { event: 'dj-online' }, () => {
-      if (enPistaRef.current) requestRtc();
+      if (enPistaRef.current && !loopStateRef.current?.active) requestRtc();
     });
 
     ch.on('broadcast', { event: 'rtc-offer' }, async ({ payload }) => {
-      if (!enPistaRef.current || payload?.listenerId !== listenerId || !payload?.sdp) return;
+      if (!enPistaRef.current || loopStateRef.current?.active || payload?.listenerId !== listenerId || !payload?.sdp) return;
       closeRtc();
 
       const pc = new RTCPeerConnection(RTC_CONFIG);
@@ -497,7 +755,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     });
 
     ch.on('broadcast', { event: 'pcm-chunk' }, ({ payload }) => {
-      if (!enPistaRef.current || rtcConnectedRef.current || !payload?.b64) return;
+      if (!enPistaRef.current || loopStateRef.current?.active || rtcConnectedRef.current || !payload?.b64) return;
       if (Date.now() < ignorePacketsUntilRef.current) return;
 
       if (typeof payload.serverTs === 'number') {
@@ -570,7 +828,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     return () => {
       stopDjReceiver();
     };
-  }, [enPista, supabase, listenerId, closeRtc, stopDjReceiver]);
+  }, [enPista, loopState?.active, supabase, listenerId, closeRtc, stopDjReceiver]);
 
   const toggleAudio = useCallback(async () => {
     if (enPista) {
@@ -583,6 +841,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
       setTransportKind('ESPERA');
       if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
       audioRef.current?.pause();
+      stopLoopAudioLocal();
       stopKeepAliveAnchor();
       closeRtc();
       nextPcmTimeRef.current = 0;
@@ -620,20 +879,36 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
 
     if ('mediaSession' in navigator) {
       navigator.mediaSession.metadata = new MediaMetadata({
-        title: 'EKO · Cabina en vivo',
+        title: loopStateRef.current?.active
+          ? `EKO · ${loopStateRef.current.track_name || 'Loop sincronizado'}`
+          : 'EKO · Cabina en vivo',
         artist: 'D3KO Club',
         album: 'Audio en vivo',
       });
       navigator.mediaSession.playbackState = 'playing';
       navigator.mediaSession.setActionHandler('play', () => {
-        rtcAudioRef.current?.play().catch(() => {});
+        if (loopStateRef.current?.active) {
+          loopAudioRef.current?.play().catch(() => {});
+          alignLoopAudio(true);
+        } else {
+          rtcAudioRef.current?.play().catch(() => {});
+        }
         keepAliveAudioRef.current?.play().catch(() => {});
       });
       navigator.mediaSession.setActionHandler('pause', () => {
         if (enPistaRef.current) toggleAudio();
       });
     }
-  }, [enPista, stopKeepAliveAnchor, closeRtc, flushProgress, startKeepAliveAnchor, startStream]);
+  }, [
+    enPista,
+    stopLoopAudioLocal,
+    stopKeepAliveAnchor,
+    closeRtc,
+    flushProgress,
+    startKeepAliveAnchor,
+    startStream,
+    alignLoopAudio,
+  ]);
 
   const forzarReconexion = useCallback(async () => {
     setReconexiones((r) => r + 1);
@@ -642,6 +917,10 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     lastSeqRef.current = 0;
     await recalibrateSync();
     await startKeepAliveAnchor();
+    if (loopStateRef.current?.active && loopStateRef.current.track_url) {
+      await playLoopSynced(loopStateRef.current);
+      return;
+    }
     djChannelRef.current?.send({
       type: 'broadcast',
       event: 'rtc-join',
@@ -649,7 +928,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
     });
     await startStream();
     alignLiveEdge();
-  }, [recalibrateSync, startKeepAliveAnchor, listenerId, startStream, alignLiveEdge]);
+  }, [recalibrateSync, startKeepAliveAnchor, listenerId, startStream, alignLiveEdge, playLoopSynced]);
 
   const segundosTotales = segundosBase + segundosPendientes;
   const mm = String(Math.floor(segundosTotales / 60)).padStart(2, '0');
@@ -672,6 +951,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         manualNudgeMs,
         transportKind,
         iceState,
+        loopState,
         toggleAudio,
         forzarReconexion,
         refreshSession,
@@ -679,6 +959,9 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         adjustSyncNudge,
         resetSyncNudge,
         recalibrateSync,
+        startSyncedLoop,
+        stopSyncedLoop,
+        resyncLoopNow,
       }}
     >
       <audio
@@ -692,6 +975,25 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
         onWaiting={() => enPistaRef.current && setAudioStatus('RECONECTANDO')}
         onStalled={scheduleReconnect}
         onError={scheduleReconnect}
+        style={{ position: 'fixed', bottom: 0, left: 0, width: 1, height: 1, opacity: 0.001, pointerEvents: 'none' }}
+      />
+      <audio
+        ref={loopAudioRef}
+        playsInline
+        loop
+        crossOrigin="anonymous"
+        onLoadedMetadata={() => {
+          if (enPistaRef.current && loopStateRef.current?.active) {
+            alignLoopAudio(true);
+          }
+        }}
+        onPlaying={() => {
+          if (loopStateRef.current?.active) {
+            setTransportKind('LOOP');
+            setAudioStatus('EN_VIVO');
+            alignLoopAudio(false);
+          }
+        }}
         style={{ position: 'fixed', bottom: 0, left: 0, width: 1, height: 1, opacity: 0.001, pointerEvents: 'none' }}
       />
       {/* Reproductor WebRTC nativo y ancla WAV ocultos solo a la vista (1x1px, opacity 0.001, sin display:none) para mantener audio en pantalla bloqueada */}
@@ -716,7 +1018,7 @@ export function EkoAudioProvider({ children }: { children: React.ReactNode }) {
             <Headphones className="h-4 w-4 text-[#C9F72D]" />
             <span className="font-bold text-[#C9F72D]">EKO {mm}:{ss}</span>
             <span className="text-[10px] text-[#EBF1FF]/70">
-              {rtcActive ? 'EN VIVO' : djLive ? 'PCM' : audioStatus}
+              {loopState?.active ? 'LOOP SYNC' : rtcActive ? 'EN VIVO' : djLive ? 'PCM' : audioStatus}
             </span>
           </div>
           <div className="flex items-center gap-1.5">

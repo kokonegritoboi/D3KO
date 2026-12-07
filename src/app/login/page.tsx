@@ -213,6 +213,7 @@ function LoginForm() {
             ) : (
               <KeyRound className="h-4 w-4" />
             )}
+            <img src="/logo.svg" alt="D3KO" className="h-7 w-7 shrink-0" />
             <span className="text-[10px] font-bold tracking-[0.2em]">[ D3KO // ACCESO ]</span>
           </div>
           <h1 className="disp text-2xl">

@@ -22,8 +22,8 @@ export async function dispatchSystemNotification(title: string, body: string, ur
       if (reg && typeof reg.showNotification === 'function') {
         await reg.showNotification(title, {
           body,
-          icon: '/qr-bg.svg',
-          badge: '/qr-bg.svg',
+          icon: '/logo.svg',
+          badge: '/logo.svg',
           tag: `d3ko-order-${Date.now()}`,
           requireInteraction: true,
           data: { url },
@@ -36,7 +36,7 @@ export async function dispatchSystemNotification(title: string, body: string, ur
   }
 
   try {
-    const n = new Notification(title, { body, icon: '/qr-bg.svg' });
+    const n = new Notification(title, { body, icon: '/logo.svg' });
     n.onclick = () => {
       window.focus();
       n.close();

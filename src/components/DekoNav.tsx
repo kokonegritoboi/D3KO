@@ -122,6 +122,7 @@ export function DekoNav() {
         <header className="wii-chrome-top sticky top-0 z-40 md:hidden">
           <div className="flex items-center justify-between gap-2 px-3 py-2.5">
             <Link href="/" className="flex items-center gap-2 shrink-0">
+              <img src="/logo.svg" alt="D3KO" className="h-7 w-7 rounded-lg shrink-0" />
               <span className="wii-logo-pill">D3KO</span>
               {clockText && (
                 <span className="wii-clock text-xs font-extrabold tracking-widest opacity-70">
@@ -201,7 +202,7 @@ export function DekoNav() {
           <div>
             <div className="flex items-center justify-between border-b-2 border-[#34B6F4]/50 px-3 py-3.5">
               <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-                <span className="wii-logo-pill shrink-0">D3</span>
+                <img src="/logo.svg" alt="D3KO" className="h-9 w-9 rounded-xl shrink-0 shadow-sm" />
                 {!collapsed && (
                   <div className="leading-tight">
                     <p className="text-base font-extrabold tracking-tight">D3KO</p>
@@ -339,6 +340,7 @@ export function DekoNav() {
         </div>
         <div className="flex items-center justify-between px-3 py-2">
           <Link href="/" className="flex items-center gap-2">
+            <img src="/logo.svg" alt="D3KO" className="h-6 w-6 shrink-0" />
             <span className="disp text-base text-[#6ABD45]">[D3KO]</span>
           </Link>
           <div className="flex items-center gap-1.5">
@@ -435,9 +437,7 @@ export function DekoNav() {
 
           <div className="border-b border-[#067432]/70 px-3 py-3">
             <Link href="/" className="flex items-center gap-2.5 overflow-hidden">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center border border-[#6ABD45] bg-[#067432]/20 text-xs font-bold text-[#6ABD45]">
-                D3
-              </span>
+              <img src="/logo.svg" alt="D3KO" className="h-8 w-8 shrink-0 border border-[#6ABD45]" />
               {!collapsed && (
                 <div className="leading-tight">
                   <p className="disp text-sm text-[#EBF1FF]">

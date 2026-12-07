@@ -1,21 +1,60 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useEkoAudio } from '@/components/EkoAudioProvider';
 import { DEKO_THEMES, useThemeLab } from '@/components/ThemeLabProvider';
 import { dispatchSystemNotification } from '@/components/OrderReadyNotifier';
-import { Bell, CheckCircle2, FlaskConical, Moon, Sun, Ticket, X, Zap } from 'lucide-react';
+import {
+  Bell,
+  CheckCircle2,
+  FlaskConical,
+  Moon,
+  Music2,
+  RefreshCw,
+  Square,
+  Sun,
+  Ticket,
+  Upload,
+  X,
+  Zap,
+} from 'lucide-react';
+
+function readAudioDuration(file: File): Promise<number | null> {
+  return new Promise((resolve) => {
+    const url = URL.createObjectURL(file);
+    const audio = new Audio();
+    audio.preload = 'metadata';
+    audio.onloadedmetadata = () => {
+      const d = Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : null;
+      URL.revokeObjectURL(url);
+      resolve(d);
+    };
+    audio.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(null);
+    };
+    audio.src = url;
+  });
+}
 
 export function TesterLabPanel() {
   const supabase = createClient();
   const { theme, mode, setTheme, setMode } = useThemeLab();
-  const { setTicketsLocal } = useEkoAudio();
+  const {
+    setTicketsLocal,
+    loopState,
+    startSyncedLoop,
+    stopSyncedLoop,
+    resyncLoopNow,
+  } = useEkoAudio();
 
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [open, setOpen] = useState(false);
   const [notifPerm, setNotifPerm] = useState<string>('default');
   const [busy, setBusy] = useState(false);
+  const [uploadingAudio, setUploadingAudio] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [countdown, setCountdown] = useState<number | null>(null);
 
@@ -27,7 +66,67 @@ export function TesterLabPanel() {
 
   const showMsg = (text: string) => {
     setMsg(text);
-    window.setTimeout(() => setMsg(null), 3500);
+    window.setTimeout(() => setMsg(null), 4000);
+  };
+
+  const handleUploadLoopTrack = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    setUploadingAudio(true);
+    try {
+      const durationSec = await readAudioDuration(file);
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
+      const path = `eko-loop/${Date.now()}-${safeName}`;
+
+      const { error: upErr } = await supabase.storage
+        .from('eko-comercial')
+        .upload(path, file, {
+          cacheControl: '3600',
+          upsert: true,
+          contentType: file.type || 'audio/mpeg',
+        });
+
+      if (upErr) throw new Error(upErr.message);
+
+      const { data: pub } = supabase.storage.from('eko-comercial').getPublicUrl(path);
+      await startSyncedLoop(pub.publicUrl, file.name, durationSec);
+      showMsg(`Loop sincronizado activo: ${file.name}`);
+    } catch (err: unknown) {
+      showMsg(err instanceof Error ? err.message : 'No se pudo subir el audio.');
+    } finally {
+      setUploadingAudio(false);
+    }
+  };
+
+  const handleResumeLastLoop = async () => {
+    if (!loopState?.track_url) return;
+    setUploadingAudio(true);
+    try {
+      await startSyncedLoop(
+        loopState.track_url,
+        loopState.track_name || 'Pista en loop',
+        loopState.duration_sec
+      );
+      showMsg(`Loop reactivado para todos: ${loopState.track_name || 'Pista'}`);
+    } catch (err: unknown) {
+      showMsg(err instanceof Error ? err.message : 'Error al reactivar loop.');
+    } finally {
+      setUploadingAudio(false);
+    }
+  };
+
+  const handleStopLoop = async () => {
+    setUploadingAudio(true);
+    try {
+      await stopSyncedLoop();
+      showMsg('Loop detenido. EKO volvió a escuchar al DJ en vivo.');
+    } catch (err: unknown) {
+      showMsg(err instanceof Error ? err.message : 'Error al detener loop.');
+    } finally {
+      setUploadingAudio(false);
+    }
   };
 
   const requestNotifPermission = async () => {
@@ -166,10 +265,108 @@ export function TesterLabPanel() {
               </p>
             )}
 
-            {/* 1. Temas + Modo */}
+            {/* 1. Audio en loop sincronizado (Respaldo Demo) */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-65">
+                  1. Canción en Loop Sincronizado (NTP)
+                </p>
+                {loopState?.active && (
+                  <span className="inline-flex items-center gap-1 border border-[#6ABD45] px-1.5 py-0.5 text-[9px] font-extrabold text-[#6ABD45]">
+                    ● EN LOOP
+                  </span>
+                )}
+              </div>
+
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="audio/*,.mp3,.wav,.m4a,.ogg"
+                onChange={handleUploadLoopTrack}
+                className="hidden"
+              />
+
+              <button
+                type="button"
+                data-compact="true"
+                disabled={uploadingAudio}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 border px-3 text-xs font-extrabold"
+                style={{
+                  borderRadius: isWii ? 9999 : 0,
+                  backgroundColor: isWii ? '#0095E0' : '#C9F72D',
+                  color: isWii ? '#FFFFFF' : '#000000',
+                  borderColor: 'currentColor',
+                }}
+              >
+                <Upload className="h-4 w-4" />
+                {uploadingAudio
+                  ? 'Subiendo y sincronizando...'
+                  : 'Subir canción y activar loop sync'}
+              </button>
+
+              {loopState?.track_name && (
+                <div className="border border-current/25 px-3 py-2 text-[11px] space-y-2">
+                  <div className="flex items-center gap-1.5 font-bold truncate">
+                    <Music2 className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">{loopState.track_name}</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    {loopState.active ? (
+                      <>
+                        <button
+                          type="button"
+                          data-compact="true"
+                          disabled={uploadingAudio}
+                          onClick={() => {
+                            resyncLoopNow();
+                            showMsg('Audio re-sincronizado al reloj NTP.');
+                          }}
+                          className="inline-flex min-h-[36px] items-center justify-center gap-1 border border-current/40 px-2 text-[11px] font-bold"
+                          style={{ borderRadius: isWii ? 9999 : 0 }}
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Re-sync
+                        </button>
+                        <button
+                          type="button"
+                          data-compact="true"
+                          disabled={uploadingAudio}
+                          onClick={handleStopLoop}
+                          className="inline-flex min-h-[36px] items-center justify-center gap-1 border border-red-400/70 px-2 text-[11px] font-bold text-red-400"
+                          style={{ borderRadius: isWii ? 9999 : 0 }}
+                        >
+                          <Square className="h-3 w-3" />
+                          Detener loop
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        data-compact="true"
+                        disabled={uploadingAudio}
+                        onClick={handleResumeLastLoop}
+                        className="col-span-2 inline-flex min-h-[36px] items-center justify-center gap-1.5 border border-current/40 px-2 text-[11px] font-bold"
+                        style={{ borderRadius: isWii ? 9999 : 0 }}
+                      >
+                        <Music2 className="h-3.5 w-3.5" />
+                        Reactivar esta canción en loop
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              <p className="text-[10px] opacity-65">
+                Todos los celulares en /eko escucharán esta pista repetida en loop al mismo segundo
+                exacto (NTP). Si el casteo del DJ falla, esto garantiza la demo.
+              </p>
+            </div>
+
+            {/* 2. Temas + Modo */}
             <div className="space-y-2">
               <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-65">
-                1. Diseño y Modo
+                2. Diseño y Modo
               </p>
               <div className="grid grid-cols-2 gap-2">
                 {DEKO_THEMES.filter((t) => t.available).map((t) => (
@@ -224,10 +421,10 @@ export function TesterLabPanel() {
               </div>
             </div>
 
-            {/* 2. Acciones instantáneas sin esperar */}
+            {/* 3. Acciones instantáneas sin esperar */}
             <div className="space-y-2">
               <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-65">
-                2. Probar sin esperar
+                3. Probar sin esperar
               </p>
               <div className="grid grid-cols-1 gap-2">
                 <button
@@ -255,10 +452,10 @@ export function TesterLabPanel() {
               </div>
             </div>
 
-            {/* 3. Notificaciones dentro y fuera de la app */}
+            {/* 4. Notificaciones dentro y fuera de la app */}
             <div className="space-y-2">
               <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-65">
-                3. Notificaciones (Permiso OS: {notifPerm})
+                4. Notificaciones (Permiso OS: {notifPerm})
               </p>
               <div className="grid grid-cols-1 gap-2">
                 <button
@@ -300,10 +497,10 @@ export function TesterLabPanel() {
               </p>
             </div>
 
-            {/* 4. Atajos rápidos */}
+            {/* 5. Atajos rápidos */}
             <div className="space-y-2">
               <p className="text-[10px] font-extrabold uppercase tracking-widest opacity-65">
-                4. Ir rápido a
+                5. Ir rápido a
               </p>
               <div className="flex flex-wrap gap-1.5">
                 {[
