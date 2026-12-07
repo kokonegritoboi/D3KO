@@ -296,7 +296,7 @@ export function EkoRouletteWheel({
           <div
             className="relative h-full w-full rounded-full overflow-hidden"
             style={{
-              transform: `rotate(${rotation}deg)`,
+              transform: `rotate(${rotationDeg}deg)`,
               transition: spinning
                 ? 'transform 4.6s cubic-bezier(0.14, 0.88, 0.22, 1)'
                 : 'transform 300ms ease-out',
@@ -357,7 +357,7 @@ export function EkoRouletteWheel({
                   style={{
                     left: `${x}%`,
                     top: `${y}%`,
-                    transform: `translate(-50%, -50%) rotate(${-rotation}deg)`,
+                    transform: `translate(-50%, -50%) rotate(${-rotationDeg}deg)`,
                     transition: spinning
                       ? 'transform 4.6s cubic-bezier(0.14, 0.88, 0.22, 1)'
                       : 'transform 300ms ease-out',
