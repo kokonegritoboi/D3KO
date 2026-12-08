@@ -5,14 +5,8 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { PuertaScannerClient } from '@/components/PuertaScannerClient';
 import { BarraStaffClient } from '@/components/BarraStaffClient';
+import { CajaStaffClient } from '@/components/CajaStaffClient';
 import { EkoCanjeStaffClient } from '@/components/EkoCanjeStaffClient';
-// ponytail: fallback estático mínimo hasta conectar caja real por integrante en Supabase
-const REPARTO_FALLBACK = [
-  { nombre: 'Puerta', cobrado: 0, porcentaje: 20 },
-  { nombre: 'Barra', cobrado: 0, porcentaje: 40 },
-  { nombre: 'DJ / EKO', cobrado: 0, porcentaje: 20 },
-  { nombre: 'Operación', cobrado: 0, porcentaje: 20 },
-];
 import {
   QrCode,
   GlassWater,
@@ -115,8 +109,6 @@ export default function PanelPage() {
     loadRole();
   }, [supabase]);
 
-  const totalCaja = REPARTO_FALLBACK.reduce((acc, s) => acc + s.cobrado, 0);
-
   return (
     <main className="mx-auto max-w-5xl px-4 py-6 space-y-6 deko-enter">
       <section className="deko-card deko-bracket p-5 space-y-4">
@@ -182,31 +174,13 @@ export default function PanelPage() {
       {tab === 'MESEROS' && <BarraStaffClient soloMesas={true} />}
 
       {tab === 'CAJA' && (
-        <section className="deko-card p-6 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="disp text-lg">CAJA Y REPARTO POR INTEGRANTE</h2>
-            <span className="disp text-xl text-[#6ABD45]">Total: ${totalCaja} MXN</span>
-          </div>
-          <p className="text-[11px] text-[#EBF1FF]/65">
-            Métodos validados: {'EFECTIVO · TRANSFERENCIA · TERMINAL'}
-          </p>
-          <div className="space-y-2">
-            {REPARTO_FALLBACK.map((s) => (
-              <div
-                key={s.nombre}
-                className="flex items-center justify-between rounded-xl border border-white/10 bg-black/50 px-4 py-3 text-xs"
-              >
-                <span>{s.nombre}</span>
-                <span>
-                  Cobrado: <strong>${s.cobrado}</strong> · Reparto ({s.porcentaje}%):{' '}
-                  <strong className="text-[#6ABD45]">
-                    ${Math.round((totalCaja * s.porcentaje) / 100)}
-                  </strong>
-                </span>
-              </div>
-            ))}
-          </div>
-        </section>
+        <CajaStaffClient
+          canEdit={
+            effectiveRol === 'CAJA' ||
+            effectiveRol === 'ADMIN' ||
+            effectiveRol === 'SUPER_ADMIN'
+          }
+        />
       )}
 
       {tab === 'EKO' && (
