@@ -2,7 +2,7 @@ import { createServerClient, type CookieOptions } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 
 const SUPER_ADMIN_ROUTES = ['/admin'];
-const STAFF_ROUTES = ['/panel'];
+const STAFF_ROUTES = ['/panel', '/dj'];
 const PUBLIC_PREFIXES = [
   '/login',
   '/auth',
