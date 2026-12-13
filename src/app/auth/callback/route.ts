@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(`${origin}/boleto?invitacion=ok`);
   }
 
-  if (next && next.startsWith('/')) {
+  if (next && next.startsWith('/') && !next.startsWith('//')) {
     return NextResponse.redirect(`${origin}${next}`);
   }
 
