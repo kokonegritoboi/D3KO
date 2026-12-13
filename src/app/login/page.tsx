@@ -30,6 +30,8 @@ function LoginForm() {
   const [nombre, setNombre] = useState('');
   const [instagram, setInstagram] = useState('');
   const [loading, setLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [showResend, setShowResend] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(urlError);
 
@@ -138,6 +140,10 @@ function LoginForm() {
         setError('Las contraseñas no coinciden.');
         return;
       }
+      if (!acceptedTerms) {
+        setError('Debes aceptar los Términos y Condiciones y el Aviso de Privacidad para crear tu cuenta.');
+        return;
+      }
     }
 
     setLoading(true);
@@ -179,7 +185,14 @@ function LoginForm() {
           return;
         }
 
-        setMessage('Cuenta creada. Revisa tu correo para confirmar tu acceso.');
+        if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+          setError('Este correo ya está registrado. Intenta iniciar sesión o recuperar tu contraseña.');
+          setShowResend(true);
+          return;
+        }
+
+        setShowResend(true);
+        setMessage('Cuenta creada. Revisa tu correo (incluyendo Spam) para confirmar tu acceso.');
         return;
       }
 
@@ -200,6 +213,33 @@ function LoginForm() {
       setError(err instanceof Error ? err.message : 'Error al iniciar sesión');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function handleResendConfirmation() {
+    if (!email.trim()) {
+      setError('Escribe tu correo primero para reenviar el enlace de confirmación.');
+      return;
+    }
+    setResendLoading(true);
+    setError(null);
+    try {
+      const cbParams = new URLSearchParams();
+      if (staffToken) cbParams.set('staff_token', staffToken);
+      if (inviteCode) cbParams.set('invite_code', inviteCode);
+      const { error: resendErr } = await supabase.auth.resend({
+        type: 'signup',
+        email: email.trim(),
+        options: {
+          emailRedirectTo: `${origin}/auth/callback${cbParams.toString() ? `?${cbParams.toString()}` : ''}`,
+        },
+      });
+      if (resendErr) throw resendErr;
+      setMessage('Te reenviamos el correo de confirmación. Revisa tu bandeja y carpeta de Spam.');
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'No se pudo reenviar el correo.');
+    } finally {
+      setResendLoading(false);
     }
   }
 
@@ -348,12 +388,20 @@ function LoginForm() {
           {error && <p className="text-xs text-[#BD9945]">{error}</p>}
           {message && <p className="text-xs text-[#6ABD45]">{message}</p>}
 
+          {showResend && (
+            <button
+              type="button"
+              onClick={handleResendConfirmation}
+              disabled={resendLoading}
+              className="w-full rounded-xl border border-[#6ABD45]/50 py-2 text-[11px] font-bold uppercase tracking-wider text-[#6ABD45] transition hover:bg-[#6ABD45]/10 disabled:opacity-40"
+            >
+              {resendLoading ? 'Reenviando...' : 'Reenviar correo de confirmación'}
+            </button>
+          )}
+
           <button
             type="submit"
-            disabled={
-              loading ||
-              (mode === 'signup' && (!pwCheck.isValid || password !== confirmPassword || !acceptedTerms))
-            }
+            disabled={loading}
             className="w-full rounded-xl bg-[#6ABD45] py-2.5 text-xs font-bold uppercase tracking-wider text-black transition hover:opacity-90 disabled:opacity-40"
           >
             {loading
